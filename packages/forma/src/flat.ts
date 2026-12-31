@@ -297,6 +297,23 @@ export function siblingKeys(
   return keys
 }
 
+/**
+ * `flat` with the order keys `reference` has, wherever its layers are still in that order. A file
+ * read again makes keys of its own, which would otherwise look like layers that moved.
+ */
+export function carryOrder(flat: FlatDocument, reference: FlatDocument): FlatDocument {
+  const carried = new Map(flat)
+  for (const [parent, ids] of childrenOf(flat)) {
+    const keys = siblingKeys(parent, ids, reference)
+    for (const [index, id] of ids.entries()) {
+      const entity = carried.get(`n:${id}`)
+      const place = [parent, keys[index]]
+      if (entity && !isEqual(entity[PLACE], place)) carried.set(`n:${id}`, { ...entity, [PLACE]: place })
+    }
+  }
+  return carried
+}
+
 /** Whether a layer is one an instance copies from its component, which the instance rebuilds. */
 export function isInstanceCopy(graph: SceneGraph, node: SceneNode): boolean {
   for (let id = node.parentId; id; ) {

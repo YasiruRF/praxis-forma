@@ -6,6 +6,7 @@ import {
   applyChanges,
   applyToGraph,
   buildGraph,
+  carryOrder,
   checkLocks,
   diffDocuments,
   findStartingPoint,
@@ -372,4 +373,23 @@ describe('locks', () => {
     const result = checkLocks(base, [{ e: key, f: 'fills', to: [] }, { e: key, f: 'fontSize', to: 9 }], ['colour'])
     expect(result.allowed.map(({ f }) => f)).toEqual(['fontSize'])
   })
+})
+
+test('an edit made to the file text merges with unsaved work from a one-layer document', async () => {
+  const graph = new SceneGraph()
+  const history = await FormaHistory.open(flattenGraph(graph), memoryStore())
+  const options = { actor: { kind: 'person' as const }, label: 'Edit', join: false }
+  const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Box', x: 10 })
+  const drawn = flattenGraph(graph, history.current)
+  history.record(drawn, options)
+  const text = serializeForma({ id: 'a', flat: drawn, images: new Map() })
+  graph.updateNode(layer.id, { x: 99 })
+  history.record(flattenGraph(graph, history.current), options)
+  const read = parseForma(text.replace('"Box"', '"Outside"')).flat
+  const base = findStartingPoint(read, [...history.recentVersions()])
+  expect(plain(base ?? new Map())).toEqual(plain(drawn))
+  const result = mergeDocuments(drawn, history.current, carryOrder(read, drawn))
+  expect(result.conflicts).toEqual([])
+  expect(result.changes.map(({ f }) => f)).toEqual(['name'])
+  expect(result.merged.get(`n:${layer.id}`)).toMatchObject({ name: 'Outside', x: 99 })
 })

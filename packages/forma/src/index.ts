@@ -1,5 +1,6 @@
 export * from './types'
 export {
+  carryOrder,
   childrenOf,
   colorToHex,
   flattenGraph,

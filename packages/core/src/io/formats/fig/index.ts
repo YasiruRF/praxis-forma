@@ -18,6 +18,7 @@ export {
   isReaderPagePending as isFigPagePending,
   pendingReaderPageOfNode as pendingFigPageOfNode,
   populateFigPage,
+  hasReaderSession,
   populateAllFigPages,
   readerDiagnostics
 } from '#core/kiwi/fig/session/document-state'

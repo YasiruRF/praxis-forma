@@ -5,6 +5,12 @@ import { documentAt, planRevert, type RevertPlan } from './revert'
 import type { Actor, Change, FlatDocument, Transaction } from './types'
 
 /** Where a document's history is kept: lines only ever added to, one transaction on each. */
+/** A version that was written to the file, and the entries that led to it. */
+export interface SavedVersion {
+  flat: FlatDocument
+  seen: ReadonlySet<string>
+}
+
 export interface HistoryStore {
   /** Every transaction kept, from this computer and others, in any order. */
   load(): Promise<Transaction[]>
@@ -51,6 +57,8 @@ export interface RecordOptions {
   task?: string
   reverts?: string
   exact?: boolean
+  /** Whether this carries on the newest entry; when not given, close repeats of one edit do. */
+  join?: boolean
 }
 
 /** How long a person's repeated small edits of the same things join into one entry. */
@@ -91,6 +99,11 @@ export class FormaHistory {
     return this.document
   }
 
+  /** The newest entry, while it is not yet kept and later edits may still join it. */
+  get newestPending(): Transaction | undefined {
+    return this.pending.at(-1)
+  }
+
   onChange(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -101,12 +114,12 @@ export class FormaHistory {
   }
 
   /** Records what changed since the last recording; null when nothing did. */
-  record(next: FlatDocument, options: RecordOptions): Transaction | null {
+  record(next: FlatDocument, { join, ...options }: RecordOptions): Transaction | null {
     const changes = diffDocuments(this.document, next)
     this.document = next
     if (changes.length === 0) return null
     const last = this.pending.at(-1)
-    if (last && canJoin(last, options, changes)) {
+    if (last && (join ?? canJoin(last, options, changes))) {
       const merged = diffDocuments(this.before(last), next)
       last.changes = merged
       last.at = new Date().toISOString()
@@ -149,15 +162,28 @@ export class FormaHistory {
     return this.add({ actor, label: name, checkpoint: name, changes: [] })
   }
 
-  /** Writes what is not kept yet, in order; the newest entry stops joining later edits. */
-  flush(): Promise<void> {
+  /**
+   * Takes the entries not kept yet, for a save that writes them once the file is written. Nothing
+   * joins them any more. Hand back the ones a failed save did not keep with `putBack`.
+   */
+  takePending(): Transaction[] {
     const batch = this.pending
     this.pending = []
+    return batch
+  }
+
+  putBack(batch: readonly Transaction[]): void {
+    this.pending = [...batch, ...this.pending]
+  }
+
+  /** Writes what is not kept yet, in order; the newest entry stops joining later edits. */
+  flush(): Promise<void> {
+    const batch = this.takePending()
     if (batch.length > 0) {
       const write = () => this.store.append(batch)
       this.writing = this.writing.then(write, write).catch((error: unknown) => {
         // Kept in memory to be written with the next batch rather than lost.
-        this.pending = [...batch, ...this.pending]
+        this.putBack(batch)
         throw error
       })
     }
@@ -197,11 +223,17 @@ export class FormaHistory {
     return index < 0 ? null : documentAt(this.transactions, index, this.document)
   }
 
-  /** Recent versions, newest first, for finding which one an outside edit started from. */
-  *recentVersions(limit = 60): Generator<FlatDocument> {
-    let document = this.document
+  /**
+   * Recent versions, newest first, for finding which one an outside edit started from. Given what
+   * was last written to the file, only that and older ones: nobody outside saw anything newer.
+   */
+  *recentVersions(limit = 60, from?: SavedVersion): Generator<FlatDocument> {
+    let document = from?.flat ?? this.document
     yield document
-    const recent = this.transactions.slice(-limit).toReversed()
+    const known = from
+      ? this.transactions.filter(({ id }) => from.seen.has(id))
+      : this.transactions
+    const recent = known.slice(-limit).toReversed()
     for (const { changes } of recent) {
       if (changes.length === 0) continue
       document = applyChanges(

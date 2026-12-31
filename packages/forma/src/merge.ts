@@ -210,6 +210,13 @@ export function mergeDocuments(
   return { merged, changes: diffDocuments(ours, merged), conflicts }
 }
 
+/** How much of a design one change stands for: a whole layer is all it holds, not one change. */
+function weight({ f, from, to }: Change): number {
+  // A file says which order layers are in, not the keys kept for it, so those always differ.
+  if (f === PLACE) return Array.isArray(from) && Array.isArray(to) && from[0] === to[0] ? 0 : 1
+  return f === WHOLE ? Object.keys((to ?? from) as Entity).length : 1
+}
+
 /**
  * Which of `candidates`, newest first, an outside version was made from: the one it differs from
  * least. An agent that rewrites a whole file from an old reading of it would otherwise seem to
@@ -222,7 +229,7 @@ export function findStartingPoint(
   let best: FlatDocument | undefined
   let fewest = Number.POSITIVE_INFINITY
   for (const candidate of candidates) {
-    const count = diffDocuments(candidate, version).length
+    const count = diffDocuments(candidate, version).reduce((sum, item) => sum + weight(item), 0)
     if (count < fewest) {
       best = candidate
       fewest = count
