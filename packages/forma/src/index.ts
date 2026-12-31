@@ -6,6 +6,7 @@ export {
   hexToColor,
   isInstanceCopy,
   layerEntity,
+  refreshFlat,
   withLock
 } from './flat'
 export { applyChanges, byUnit, diffDocuments, invertChanges, unitOf } from './diff'

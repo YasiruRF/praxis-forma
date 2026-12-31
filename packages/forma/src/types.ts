@@ -43,6 +43,8 @@ export interface Transaction {
   task?: string
   /** The transaction this one takes back. */
   reverts?: string
+  /** `reverts` was taken back whole and at once, as Undo does, so both may be passed over. */
+  exact?: boolean
   /** A named checkpoint, with no changes of its own. */
   checkpoint?: string
   changes: Change[]

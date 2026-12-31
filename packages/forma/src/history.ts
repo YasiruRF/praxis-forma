@@ -50,6 +50,7 @@ export interface RecordOptions {
   label: string
   task?: string
   reverts?: string
+  exact?: boolean
 }
 
 /** How long a person's repeated small edits of the same things join into one entry. */
@@ -161,6 +162,20 @@ export class FormaHistory {
       })
     }
     return this.writing
+  }
+
+  /**
+   * Adds what was recorded elsewhere, such as on a colleague's computer. The document itself does
+   * not change; `document` is what it holds with those transactions in it.
+   */
+  adopt(transactions: readonly Transaction[], document: FlatDocument): Transaction[] {
+    const known = new Set(this.transactions.map(({ id }) => id))
+    const fresh = transactions.filter(({ id }) => !known.has(id))
+    this.document = document
+    if (fresh.length === 0) return []
+    this.transactions = [...this.transactions, ...fresh].sort((a, b) => (a.id < b.id ? -1 : 1))
+    this.announce()
+    return fresh
   }
 
   /** Transactions that belong to one request to an agent, or just `id`. */

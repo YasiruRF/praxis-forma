@@ -332,15 +332,7 @@ export function holderKey(document: FlatDocument, entity: Entity | undefined): s
 export function flattenGraph(graph: SceneGraph, reference?: FlatDocument): FlatDocument {
   const flat: FlatDocument = new Map()
   const root = graph.getNode(graph.rootId)
-  flat.set('doc', {
-    kind: graph.documentKind,
-    colorSpace: graph.documentColorSpace,
-    root: ROOT,
-    ...(root && root.pluginData.length > 0 ? { pluginData: toJson(root.pluginData) ?? [] } : {}),
-    ...(graph.enabledLibraries.size > 0
-      ? { libraries: toJson(Object.fromEntries(graph.enabledLibraries)) ?? {} }
-      : {})
-  })
+  flat.set('doc', documentEntity(graph))
   for (const [id, collection] of graph.variableCollections) {
     flat.set(`c:${id}`, collectionEntity(collection))
   }
@@ -364,6 +356,86 @@ export function flattenGraph(graph: SceneGraph, reference?: FlatDocument): FlatD
     }
   }
   visit(ROOT, root?.childIds ?? [])
+  return flat
+}
+
+function documentEntity(graph: SceneGraph): Entity {
+  const root = graph.getNode(graph.rootId)
+  return {
+    kind: graph.documentKind,
+    colorSpace: graph.documentColorSpace,
+    root: ROOT,
+    ...(root && root.pluginData.length > 0 ? { pluginData: toJson(root.pluginData) ?? [] } : {}),
+    ...(graph.enabledLibraries.size > 0
+      ? { libraries: toJson(Object.fromEntries(graph.enabledLibraries)) ?? {} }
+      : {})
+  }
+}
+
+function sameEntity(flat: FlatDocument, key: string, entity: Entity) {
+  if (!isEqual(flat.get(key), entity)) flat.set(key, entity)
+}
+
+/**
+ * The table after an edit, reading only the layers in `touched` again, so recording a change to
+ * one layer costs the same in a large document as in a small one. Changes inside an instance can
+ * reach further, so those read the whole document.
+ */
+export function refreshFlat(
+  graph: SceneGraph,
+  previous: FlatDocument,
+  touched: ReadonlySet<string>
+): FlatDocument {
+  const parents = new Set<string>()
+  for (const id of touched) {
+    if (id === graph.rootId) continue
+    const node = graph.getNode(id)
+    if (node ? isInstanceCopy(graph, node) : parseInstanceLayerId(id)) {
+      return flattenGraph(graph, previous)
+    }
+  }
+  const flat = new Map(previous)
+  const removed: string[] = []
+  const add = (id: string) => {
+    const node = graph.getNode(id)
+    if (!node || id === graph.rootId) return
+    const key = `n:${id}`
+    const place = flat.get(key)?.[PLACE]
+    const entity = layerEntity(node)
+    if (place !== undefined) entity[PLACE] = place
+    sameEntity(flat, key, entity)
+    if (node.parentId) parents.add(node.parentId)
+    // A layer that came in whole brings the layers inside it.
+    if (place === undefined && node.type !== 'INSTANCE') for (const child of node.childIds) add(child)
+  }
+  for (const id of touched) {
+    if (graph.getNode(id)) add(id)
+    else if (flat.has(`n:${id}`)) removed.push(id)
+  }
+  for (const id of removed) flat.delete(`n:${id}`)
+  for (const parentId of parents) {
+    const parent = graph.getNode(parentId)
+    if (!parent) continue
+    const name = parentId === graph.rootId ? ROOT : parentId
+    const ids = parent.childIds.filter((id) => graph.getNode(id))
+    const keys = siblingKeys(name, ids, flat)
+    for (const [index, id] of ids.entries()) {
+      const entity = flat.get(`n:${id}`)
+      const place = [name, keys[index]]
+      if (entity && !isEqual(entity[PLACE], place)) flat.set(`n:${id}`, { ...entity, [PLACE]: place })
+    }
+  }
+  const tables = new Set(['doc'])
+  sameEntity(flat, 'doc', documentEntity(graph))
+  for (const [id, collection] of graph.variableCollections) {
+    tables.add(`c:${id}`)
+    sameEntity(flat, `c:${id}`, collectionEntity(collection))
+  }
+  for (const [id, variable] of graph.variables) {
+    tables.add(`v:${id}`)
+    sameEntity(flat, `v:${id}`, variableEntity(variable))
+  }
+  for (const key of flat.keys()) if (!key.startsWith('n:') && !tables.has(key)) flat.delete(key)
   return flat
 }
 

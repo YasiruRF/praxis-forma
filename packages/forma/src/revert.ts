@@ -20,6 +20,17 @@ export interface RevertPlan {
 
 const unitKey = (e: string, f: string) => `${e}\n${f === WHOLE ? WHOLE : unitOf(f)}`
 
+/** The history without steps that were undone, and their undos: together they changed nothing. */
+export function withoutUndone(history: readonly Transaction[]): Transaction[] {
+  const dropped = new Set<string>()
+  for (const { id, reverts, exact } of history.toReversed()) {
+    if (!reverts || !exact || dropped.has(id)) continue
+    dropped.add(id)
+    dropped.add(reverts)
+  }
+  return history.filter(({ id }) => !dropped.has(id))
+}
+
 /**
  * Takes back what the transactions in `targets` did, wherever they were the last to change it.
  * `history` is every transaction, oldest first, and `current` the document now.
@@ -36,11 +47,16 @@ export function planRevert(
   const removed = new Map<string, Change>()
   const touchedLater = new Map<string, string>()
 
-  for (const { id, changes } of history) {
+  for (const { id, changes, actor } of withoutUndone(history)) {
     const target = targets.has(id)
     for (const change of changes) {
       const key = unitKey(change.e, change.f)
       const unit = units.get(key) ?? { last: id }
+      if (!target && actor.kind === 'system') {
+        // Sizes the layout worked out are nobody's choice; whoever chose before still did.
+        units.set(key, unit)
+        continue
+      }
       if (target) {
         // A later person's value ends what an earlier target did there.
         if (!unit.before || !targets.has(unit.last)) unit.before = new Map()

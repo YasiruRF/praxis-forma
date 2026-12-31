@@ -16,6 +16,7 @@ import {
   mergeDocuments,
   parseForma,
   parseTransactions,
+  refreshFlat,
   planRevert,
   serializeForma,
   serializeTransactions,
@@ -159,6 +160,30 @@ describe('changes', () => {
     }
   })
 
+  test('reading only touched layers again gives the same table as reading everything', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const random = seeded(seed)
+      const graph = sample()
+      let flat = flattenGraph(graph)
+      const touched = new Set<string>()
+      graph.onNodeEvents({
+        created: (node) => touched.add(node.id),
+        updated: (id) => touched.add(id),
+        deleted: (id) => touched.add(id),
+        reparented: (id) => touched.add(id),
+        reordered: (id) => touched.add(id)
+      })
+      for (let i = 0; i < 6; i++) {
+        touched.clear()
+        randomEdit(graph, random)
+        randomEdit(graph, random)
+        const next = refreshFlat(graph, flat, touched)
+        expect(plain(next)).toEqual(plain(flattenGraph(graph, flat)))
+        flat = next
+      }
+    }
+  })
+
   test('moving one layer changes only that layer', () => {
     const graph = sample()
     const before = flattenGraph(graph)
@@ -282,6 +307,20 @@ describe('taking one task back', () => {
     expect(after.get(key)?.text).toBe(base.get(key)?.text as never)
     expect(after.get(key)?.fontSize).toBe(48)
     expect(plan.kept).toHaveLength(1)
+  })
+
+  test('an undone edit does not count as a later one', async () => {
+    const base = flattenGraph(sample())
+    const key = [...base].find(([, entity]) => entity.type === 'TEXT')?.[0] ?? ''
+    const history = await FormaHistory.open(base, memoryStore())
+    const agent = applyChanges(base, [{ e: key, f: 'fontSize', to: 40 }])
+    const made = history.record(agent, { actor: { kind: 'agent' }, label: 'AI' })
+    const edit = history.record(applyChanges(agent, [{ e: key, f: 'fontSize', to: 50 }]), {
+      actor: { kind: 'person' },
+      label: 'Size'
+    })
+    history.record(agent, { actor: { kind: 'person' }, label: 'Undo', reverts: edit?.id, exact: true })
+    expect(history.planRevert(new Set([made?.id ?? ''])).changes).toHaveLength(1)
   })
 
   test('history survives a line cut short, and any version can be rebuilt', async () => {
