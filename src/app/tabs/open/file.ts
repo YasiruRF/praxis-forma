@@ -8,9 +8,10 @@ import { nextFrame } from '@open-pencil/vue/shared/frame'
 
 import { documentAssetReader } from '@/app/document/io/assets'
 import { readFigDocument } from '@/app/document/io/fig'
-import { isFigArchiveName } from '@/app/document/io/names'
+import { isFigArchiveName, isFormaName } from '@/app/document/io/names'
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import { appIcons } from '@/app/editor/icons/provider'
+import { readFormaForOpening } from '@/app/forma/open'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
 import {
@@ -246,6 +247,11 @@ async function showFileGraph(
     load.update({ phase: 'decoding', detail: file.name })
     imported = await readFigDocument(file, load.signal)
     sourceFormat = 'fig'
+  } else if (isFormaName(file.name)) {
+    const data = new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal))
+    load.update({ phase: 'decoding', detail: file.name })
+    imported = await untilAborted(readFormaForOpening(data, path ?? null), load.signal)
+    sourceFormat = 'forma'
   } else {
     const data = new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal))
     const reading = io.readDocument(

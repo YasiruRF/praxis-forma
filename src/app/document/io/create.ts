@@ -11,6 +11,7 @@ import {
 } from '@/app/document/io/source/actions'
 import type { ChangedFile } from '@/app/document/io/source/modified'
 import { createFileWatcher } from '@/app/document/io/watch/watcher'
+import type { FormaSession } from '@/app/forma/session'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 
 type DocumentIOState = EditorState & {
@@ -23,7 +24,8 @@ type DocumentIOState = EditorState & {
 export function createDocumentIOActions(
   editor: Editor,
   state: DocumentIOState,
-  preparationController: EditorPreparationController
+  preparationController: EditorPreparationController,
+  forma: FormaSession
 ) {
   const sourceState = createDocumentSourceState()
 
@@ -31,6 +33,7 @@ export function createDocumentIOActions(
 
   const reloadActions = createReloadActions({
     editor,
+    forma,
     state,
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
@@ -38,6 +41,7 @@ export function createDocumentIOActions(
     getDocumentRevision: () => sourceActions.getDocumentRevision(),
     getLastWriteTime: sourceState.getLastWriteTime,
     whenSavesSettled: () => sourceActions.whenSavesSettled(),
+    noteSourceRead: (modified) => sourceActions.noteSourceRead(modified),
     markDocumentSaved: (modified) => {
       sourceActions.markDocumentSaved()
       sourceActions.noteSourceRead(modified)
@@ -57,6 +61,8 @@ export function createDocumentIOActions(
   const fitCurrentPageToViewport = (signal?: AbortSignal) => fitPageToViewport(editor, signal)
   const sourceActions = createDocumentSourceActions({
     editor,
+    forma,
+    mergeFromFile: () => reloadActions.mergeFromFile(),
     state,
     stopWatchingFile,
     startWatchingFile,

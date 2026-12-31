@@ -26,6 +26,7 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
 
+import LockSection from './forma/LockSection.vue'
 import AppearanceSection from './properties/AppearanceSection.vue'
 import BehaviourPanel from './properties/component-properties/behaviour/BehaviourPanel.vue'
 import ComponentPropertiesSection from './properties/component-properties/ComponentPropertiesSection.vue'
@@ -299,6 +300,7 @@ const communityLibrary = computed(() => {
         <SelectionColorsSection />
       </template>
       <LayoutGridSection v-if="supportsLayoutGuides" />
+      <LockSection />
 
       <ExportSection />
     </div>

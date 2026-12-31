@@ -1,6 +1,5 @@
 import { useEditorKeyboard, type EditorShortcut } from '@open-pencil/vue/editor/keyboard'
 
-import { isCloudBinding, openVersionDialog } from '@/app/cloud/integration'
 import { useComments } from '@/app/comments/use'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import {
@@ -55,9 +54,7 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
     {
       id: 'save-version',
       keys: menuKeys('save-version'),
-      run: () => {
-        if (isCloudBinding(store.getStorageBinding())) openVersionDialog(store)
-      }
+      run: saving['save-version']
     },
     {
       id: 'toggle-preview',

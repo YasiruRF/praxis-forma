@@ -10,6 +10,7 @@ import { createDesignCheck } from '@/app/editor/design-check/session'
 import { createFind } from '@/app/editor/find/session'
 import { createFlashActions } from '@/app/editor/flash'
 import { createMobileClipboardActions } from '@/app/editor/mobile-clipboard'
+import { createFormaSession } from '@/app/forma/session'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { createProfilerActions } from '@/app/editor/profiler'
 import type { AppEditorState, AppSwitchPage } from '@/app/editor/session/types'
@@ -58,7 +59,8 @@ export function createEditorStoreModules(
   switchPage: AppSwitchPage
 ) {
   const flash = createFlashActions(editor)
-  const documentIO = createDocumentIOActions(editor, state, preparationController)
+  const forma = createFormaSession(editor)
+  const documentIO = createDocumentIOActions(editor, state, preparationController, forma)
   const documentExport = createDocumentExportActions(editor, state, io, documentIO.downloadBlob)
   const mobileClipboard = createMobileClipboardActions(editor)
   const profiler = createProfilerActions(editor)
@@ -75,6 +77,8 @@ export function createEditorStoreModules(
 
   return {
     ...flash,
+    /** The document's history, and what outside edits left to decide. */
+    forma,
     openFigFile: documentIO.openFigFile,
     openDOMFile: documentIO.openDOMFile,
     importDOMText: documentIO.importDOMText,
@@ -129,6 +133,7 @@ export function createEditorStoreModules(
     designCheck,
     find,
     dispose: () => {
+      forma.dispose()
       designCheck.dispose()
       find.dispose()
       editor.releaseGraphResources()

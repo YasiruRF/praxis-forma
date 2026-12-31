@@ -3,7 +3,7 @@ import { messageStores } from '@open-pencil/vue/i18n'
 
 import { downloadBlob } from '@/app/document/io/browser'
 import { isFileWriteRefused } from '@/app/document/io/capability'
-import { documentFileName, documentNameFromFigPath } from '@/app/document/io/names'
+import { documentNameFromFigPath, newDocumentFileName } from '@/app/document/io/names'
 import { startSaveProgress, type SaveProgress } from '@/app/document/io/save/feedback'
 import { chooseBrowserFigSaveHandle, chooseTauriFigSavePath } from '@/app/document/io/save/targets'
 import type { NamedDocumentState } from '@/app/document/io/state'
@@ -112,8 +112,31 @@ export function createSaveActions({
   ): Promise<boolean> {
     const list = storageStatusLister(getStorageBinding()?.providerId)
     const statuses = list ? listStatuses?.(list) : undefined
-    const { stream, roomId } = await buildFigStream()
-    return writeFile(progress ? progress.track(stream) : stream, version, roomId, statuses, guard)
+    const { stream, roomId, written, failed } = await buildFigStream()
+    try {
+      const wrote = await writeFile(
+        progress ? progress.track(stream) : stream,
+        version,
+        roomId,
+        statuses,
+        guard
+      )
+      if (wrote) await keepHistory(written)
+      else failed?.()
+      return wrote
+    } catch (error) {
+      failed?.()
+      throw error
+    }
+  }
+
+  /** The design is saved by now, so a history that cannot be written does not fail the save. */
+  async function keepHistory(written?: () => Promise<void>) {
+    try {
+      await written?.()
+    } catch (error) {
+      console.warn('[Forma] Could not write the history; the next save tries again:', error)
+    }
   }
 
   /** Runs a save the person waits for, showing its progress once it takes a while. */
@@ -157,8 +180,9 @@ export function createSaveActions({
     }
     if (downloadName) {
       return withProgress(async (progress) => {
-        const { stream, version } = await buildVersionedFigStream()
+        const { stream, version, written } = await buildVersionedFigStream()
         await download(downloadName, progress.track(stream))
+        await keepHistory(written)
         await finishDownload(version)
         return true
       })
@@ -222,7 +246,7 @@ export function createSaveActions({
 
     const filename = prompt(
       messageStores.files.get().saveAsPrompt,
-      getDownloadName() ?? documentFileName(state.documentName, state.documentKind)
+      getDownloadName() ?? newDocumentFileName(state.documentName)
     )
     if (!filename) return false
     return runSave(() => downloadBuilt(filename))
@@ -251,8 +275,9 @@ export function createSaveActions({
       },
       () =>
         withProgress(async (progress) => {
-          const { stream, version } = await buildVersionedFigStream()
+          const { stream, version, written } = await buildVersionedFigStream()
           await download(filename, progress.track(stream))
+          await keepHistory(written)
           if (forgetFile) {
             setSourceIdentity({ handle: null, path: null })
             startWatchingFile()

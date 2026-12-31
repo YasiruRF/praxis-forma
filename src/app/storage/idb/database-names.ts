@@ -1,5 +1,7 @@
 /** Stable names for the app's independent IndexedDB databases. */
 export const APP_DATABASE_NAMES = {
+  /** Documents' histories, in the browser; the desktop app keeps them beside the files. */
+  formaHistory: 'praxis-forma-history',
   chats: 'open-pencil-chats',
   credentials: 'open-pencil-credentials',
   libraries: 'open-pencil-libraries',

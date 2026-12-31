@@ -8,6 +8,8 @@ import {
   toolFailure,
   type ToolDef
 } from '@open-pencil/core/tools'
+import { errorMessage } from '@open-pencil/std/errors'
+import { randomHex } from '@open-pencil/std/random'
 
 import {
   AI_UNDO_PREFIX,
@@ -195,6 +197,39 @@ async function editAndRecord(
   }
 }
 
+/** The tool with its document's locks: an edit that breaks one answers with why, and is undone. */
+function keepingLocks(store: EditorStore, def: ToolDef): ToolDef {
+  const checked = <T>(result: T): T | { error: string } => {
+    if (isToolError(result)) return result
+    try {
+      store.forma.assertUnlocked()
+      return result
+    } catch (error) {
+      return { error: errorMessage(error) }
+    }
+  }
+  return {
+    ...def,
+    execute: (...args: Parameters<ToolDef['execute']>) => {
+      const result = def.execute(...args)
+      return result instanceof Promise ? result.then(checked) : checked(result)
+    }
+  } as ToolDef
+}
+
+const taskOfRun = new WeakMap<Run, string>()
+
+/** Which request a call's edits belong to: its chat reply, or an outside agent's calls in a row. */
+function noteAgent({ store, reply, source }: EditorToolCall): void {
+  if (!reply) {
+    store.forma.agentWorks(source ?? AUTOMATION_UNDO_LABEL)
+    return
+  }
+  const task = taskOfRun.get(reply.run) ?? randomHex(6)
+  taskOfRun.set(reply.run, task)
+  store.forma.agentWorks('Assistant', task)
+}
+
 /**
  * Runs one call of an OpenPencil tool. An edit runs alone in its document, is recorded as one
  * undo entry, and, for a call that belongs to a chat reply, joins the reply's run so the reply
@@ -226,9 +261,10 @@ export async function runEditorTool(call: EditorToolCall): Promise<unknown> {
       reply.run.beginTool()
       began = true
     }
+    noteAgent(call)
     working = workingLayerId(call)
     if (working) store.aiMarkActive([working])
-    return await editAndRecord(call, reply, release)
+    return await editAndRecord({ ...call, def: keepingLocks(store, def) }, reply, release)
   } finally {
     release()
     if (began) reply?.run.endTool()

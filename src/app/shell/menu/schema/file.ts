@@ -25,11 +25,11 @@ export const FILE_MENU: AppMenuGroupSchema = {
     { id: 'save-to', feature: 'document', label: 'Save To…' },
     {
       id: 'save-version',
-      label: 'Save to Version History…',
+      label: 'Name This Version…',
       shortcut: 'Mod+Alt+S',
-      feature: 'cloud-document'
+      feature: 'document'
     },
-    { id: 'version-history', label: 'Show Version History', feature: 'cloud-document' },
+    { id: 'version-history', label: 'History', feature: 'document' },
     { type: 'separator' },
     {
       id: 'export-selection',

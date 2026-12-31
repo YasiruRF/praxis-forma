@@ -16,7 +16,8 @@ import {
   documentNameFromFigPath,
   downloadNameFromPath,
   figDownloadName,
-  isFigArchiveName
+  isFigArchiveName,
+  isFormaName
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
 import { createFileGuard, isSamePath } from '@/app/document/io/source/guard'
@@ -41,6 +42,7 @@ import { cacheRecentFileCover, drawHomeCardCover } from '@/app/recent-files'
 import { createCanvasId } from '@/app/storage/id'
 import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
+import type { FormaSession } from '@/app/forma/session'
 import { trackDocumentFormat } from '@/app/telemetry'
 
 type DocumentSourceState = EditorState & {
@@ -53,7 +55,10 @@ export { createDocumentSourceState }
 
 type DocumentSourceOptions = DocumentSourceAccess & {
   editor: Editor
+  forma: FormaSession
   state: DocumentSourceState
+  /** Brings what another program wrote to the `.forma` file into the document. */
+  mergeFromFile: () => Promise<boolean>
   stopWatchingFile: () => void
   startWatchingFile: () => Promise<void>
   /** Takes back the offer to reload a changed file, once the document no longer waits on it. */
@@ -63,6 +68,8 @@ type DocumentSourceOptions = DocumentSourceAccess & {
 
 export function createDocumentSourceActions({
   editor,
+  forma,
+  mergeFromFile,
   state,
   stopWatchingFile,
   startWatchingFile,
@@ -144,11 +151,45 @@ export function createDocumentSourceActions({
    * gets the file without them; every other target, a download included, keeps them.
    */
   async function buildFigStream(): Promise<DocumentFileStream> {
+    if (savesAsForma()) return buildFormaStream()
     // Read before the file is captured, which the export does from the graph as it is now.
     const roomId = getStorageSaveRoom()
     const withoutComments = storageKeepsComments(getStorageBinding()?.providerId)
     const options = { ...figExportOptions(), withoutComments }
     return { stream: await exportFigFileStream(editor.graph, options), roomId }
+  }
+
+  /** Whether the next save writes `.forma`; stored and embedded documents stay archives. */
+  function savesAsForma(): boolean {
+    if (getStorageBinding() || getDocumentKeeper()) return false
+    const { path, handle } = sourceFile()
+    return isFormaName(path ?? handle?.name ?? getDownloadName())
+  }
+
+  function buildFormaStream(): DocumentFileStream {
+    const prepared = forma.prepareSave(sourceFile().path)
+    const bytes = new TextEncoder().encode(prepared.text)
+    return {
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes)
+          controller.close()
+        }
+      }),
+      roomId: null,
+      written: prepared.written,
+      failed: prepared.failed
+    }
+  }
+
+  /** Before a save: what another program put in the file comes in first, so neither is lost. */
+  async function mergeBeforeSave(): Promise<void> {
+    if (!savesAsForma()) return
+    const file = sourceFile()
+    const known = getSourceModified()
+    if (known === null || (!file.path && !file.handle)) return
+    const now = await readFileModified(file)
+    if (now !== null && now !== known) await mergeFromFile()
   }
 
   /**
@@ -317,7 +358,8 @@ export function createDocumentSourceActions({
         if (!state.autosaveEnabled || !hasWritableSource() || version <= getSavedVersion()) {
           return false
         }
-        return guard.guardAutosave(() => writeDocument(version, { guard: guard.guardSave() }))
+        await mergeBeforeSave()
+        return guard.guardAutosave(() => writeDocument(changes.revision(), { guard: guard.guardSave() }))
       })
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
@@ -330,7 +372,10 @@ export function createDocumentSourceActions({
    */
   async function saveInPlace({ replacing }: { replacing?: ChangedFile } = {}): Promise<boolean> {
     if (savesSomewhere()) {
-      const saved = await saveAndTrack(() => saveFigFileInPlace(guard.guardSave(replacing)))
+      const saved = await saveAndTrack(async () => {
+        if (!replacing) await mergeBeforeSave()
+        return saveFigFileInPlace(guard.guardSave(replacing))
+      })
       // The save it waited for may have failed and left the document with nowhere to save.
       if (saved || disposed || savesSomewhere()) return saved
     }
@@ -385,7 +430,8 @@ export function createDocumentSourceActions({
     withdrawReloadOffer()
     setStorageBinding(null)
     setDocumentKeeper(null)
-    const isFig = sourceFormat === 'fig'
+    // Forma's own format saves in place, as an archive does.
+    const isFig = sourceFormat === 'fig' || sourceFormat === 'forma'
     setFileHandle(isFig ? (handle ?? null) : null)
     setFilePath(isFig ? (path ?? null) : null)
     setDownloadName(figDownloadName(fileName, sourceFormat))

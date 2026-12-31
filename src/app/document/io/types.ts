@@ -8,6 +8,9 @@ import type { StorageSaveBase } from '@/app/storage/sync/types'
 export type DocumentFileStream = {
   stream: ReadableStream<Uint8Array>
   roomId: string | null
+  /** Runs once the file is written, for what is kept beside it, as a `.forma` document's history. */
+  written?: () => Promise<void>
+  failed?: () => void
 }
 
 export type DocumentSourceIdentity = Readonly<{

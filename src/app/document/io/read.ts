@@ -9,11 +9,13 @@ import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostic
 import { viewDiagnosticsAction } from '@/app/diagnostics/view'
 import { readFigDocument } from '@/app/document/io/fig'
 import { applyImportedDocument } from '@/app/document/io/imported-document'
-import { readReloadSource } from '@/app/document/io/reload-source'
+import { isFormaName } from '@/app/document/io/names'
+import { readReloadSource, readSourceText } from '@/app/document/io/reload-source'
 import { captureReloadState, restoreReloadState } from '@/app/document/io/reload-state'
 import type { ConflictChoice } from '@/app/document/io/save/conflict/prompt'
 import { readFileModified } from '@/app/document/io/source/modified'
 import type { NamedDocumentState, OpenFileOptions } from '@/app/document/io/state'
+import type { FormaSession } from '@/app/forma/session'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
@@ -21,6 +23,9 @@ import { toast, type ToastAction } from '@/app/shell/ui'
 
 type ReloadActionsOptions = {
   editor: Editor
+  forma: FormaSession
+  /** Notes the file's time as read, while the document keeps its unsaved changes. */
+  noteSourceRead: (modified: number | null) => void
   state: NamedDocumentState
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
@@ -108,6 +113,8 @@ class ReloadSupersededError extends Error {
 
 export function createReloadActions({
   editor,
+  forma,
+  noteSourceRead,
   state,
   getFilePath,
   getFileHandle,
@@ -174,10 +181,46 @@ export function createReloadActions({
     offer = { toastId: toast.warning(message, action, { sticky: true }), action }
   }
 
+  /**
+   * Brings the `.forma` file into the open document, keeping what is changed here. False when it
+   * has to be read again instead, as when the file is now another document.
+   */
+  async function mergeFromFile(): Promise<boolean> {
+    const file = currentFile()
+    if (!isFormaName(file.path ?? file.handle?.name)) return false
+    try {
+      const modified = await readFileModified({ path: file.path, handle: file.handle })
+      const text = await readSourceText({ filePath: file.path, fileHandle: file.handle })
+      if (text === null || !file.isCurrent()) return false
+      const merged = await forma.mergeText(text)
+      if (!merged || !file.isCurrent()) return false
+      withdrawReloadOffer()
+      if (merged.same) markDocumentSaved(modified)
+      else noteSourceRead(modified)
+      if (merged.conflicts > 0) {
+        toast.warning(merged.conflicts === 1
+            ? '1 outside change clashes with yours. Yours was kept.'
+            : `${merged.conflicts} outside changes clash with yours. Yours were kept.`, {
+          label: 'Review',
+          run: () => {
+            forma.panelOpen.value = true
+          }
+        })
+      } else if (merged.changed > 0) {
+        toast.info('Changes from outside Forma were added.')
+      }
+      return true
+    } catch (error) {
+      toast.error(`The changed file could not be read, so nothing here changed. ${errorMessage(error)}`)
+      return true
+    }
+  }
+
   async function reloadFromDisk() {
     const file = currentFile()
     await whenSavesSettled()
     if (!file.isCurrent()) return
+    if (await mergeFromFile()) return
     if (hasUnsavedChanges()) {
       offerReload()
       return
@@ -276,5 +319,5 @@ export function createReloadActions({
     }
   }
 
-  return { reloadFromDisk, reload, withdrawReloadOffer, askInPlaceOfOffer }
+  return { reloadFromDisk, mergeFromFile, reload, withdrawReloadOffer, askInPlaceOfOffer }
 }

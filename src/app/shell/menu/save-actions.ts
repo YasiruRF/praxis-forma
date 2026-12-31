@@ -1,6 +1,6 @@
 import { isCanvasTextInput } from '@open-pencil/vue/canvas/text-edit'
 
-import { openVersionDialog, openVersionHistory, saveDocument } from '@/app/cloud/integration'
+import { isCloudBinding, openVersionDialog, openVersionHistory, saveDocument } from '@/app/cloud/integration'
 import { saveWithFeedback } from '@/app/document/io/save/feedback'
 import { getActiveEditorStore, type EditorStore } from '@/app/editor/active-store'
 import { whenDocumentOpened } from '@/app/editor/preparation/opened'
@@ -58,7 +58,16 @@ export function createSaveMenuActions() {
       })
     }),
     'save-to': onDocument((store) => void openSaveTo(store)),
-    'save-version': onDocument((store) => openVersionDialog(store)),
-    'version-history': onDocument((store) => openVersionHistory(store))
+    'save-version': onDocument((store) => {
+      if (isCloudBinding(store.getStorageBinding())) openVersionDialog(store)
+      else {
+        store.forma.panelOpen.value = true
+        store.forma.naming.value = true
+      }
+    }),
+    'version-history': onDocument((store) => {
+      if (isCloudBinding(store.getStorageBinding())) openVersionHistory(store)
+      else store.forma.panelOpen.value = !store.forma.panelOpen.value
+    })
   }
 }

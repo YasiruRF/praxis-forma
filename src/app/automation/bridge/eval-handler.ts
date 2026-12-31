@@ -24,7 +24,13 @@ export function createAutomationEvalHandler(makeFigma: FigmaFactory) {
       target.store,
       target.pageId,
       automationUndoLabel('eval'),
-      () => run(figma),
+      async () => {
+        target.store.forma.agentWorks('Agent')
+        const answer = await run(figma)
+        // Thrown inside the recorded edit, so a script that breaks a lock is undone whole.
+        target.store.forma.assertUnlocked()
+        return answer
+      },
       signal
     )
     target.store.requestRender()
