@@ -1,0 +1,150 @@
+import { isEqual } from 'es-toolkit'
+
+import { applyChanges, unitOf } from './diff'
+import { PLACE, WHOLE, type Change, type FlatDocument, type Transaction } from './types'
+
+export interface KeptChange {
+  e: string
+  unit: string
+  /** The transaction that changed it afterwards. */
+  by: string
+}
+
+export interface RevertPlan {
+  /** What to change now. */
+  changes: Change[]
+  /** What stays because it was changed again later. */
+  kept: KeptChange[]
+}
+
+const unitKey = (e: string, f: string) => `${e}\n${f === WHOLE ? WHOLE : unitOf(f)}`
+
+/**
+ * Takes back what the transactions in `targets` did, wherever they were the last to change it.
+ * `history` is every transaction, oldest first, and `current` the document now.
+ */
+export function planRevert(
+  history: readonly Transaction[],
+  targets: ReadonlySet<string>,
+  current: FlatDocument
+): RevertPlan {
+  /** Per property group: who changed it last, and what it held before the targets did. */
+  const units = new Map<string, { last: string; before?: Map<string, Change> }>()
+  /** Layers the targets added or removed, and who touched them or put something inside after. */
+  const added = new Set<string>()
+  const removed = new Map<string, Change>()
+  const touchedLater = new Map<string, string>()
+
+  for (const { id, changes } of history) {
+    const target = targets.has(id)
+    for (const change of changes) {
+      const key = unitKey(change.e, change.f)
+      const unit = units.get(key) ?? { last: id }
+      if (target) {
+        // A later person's value ends what an earlier target did there.
+        if (!unit.before || !targets.has(unit.last)) unit.before = new Map()
+        if (!unit.before.has(change.f)) unit.before.set(change.f, change)
+        if (change.f === WHOLE) {
+          if (change.from === undefined) added.add(change.e)
+          else removed.set(change.e, change)
+        }
+      } else {
+        touchedLater.set(change.e, id)
+        const place = change.f === PLACE ? change.to : (change.to as { [PLACE]?: unknown } | null)?.[PLACE]
+        if (Array.isArray(place)) touchedLater.set(`n:${String(place[0])}`, id)
+        if (change.f === WHOLE && change.from !== undefined) added.delete(change.e)
+      }
+      unit.last = id
+      units.set(key, unit)
+    }
+  }
+
+  const changes: Change[] = []
+  const kept: KeptChange[] = []
+
+  // Layers removed by a target come back, parents first.
+  const restoring = [...removed.values()].filter((change) => !current.has(change.e))
+  const root = String(current.get('doc')?.root ?? '')
+  const available = new Set(current.keys())
+  for (let left = restoring; left.length > 0; ) {
+    const ready = left.filter(({ from }) => {
+      const place = (from as { [PLACE]?: unknown })[PLACE]
+      return !Array.isArray(place) || String(place[0]) === root || available.has(`n:${String(place[0])}`)
+    })
+    // A parent that is gone for good: the layer goes to the first page instead of being lost.
+    const batch = ready.length > 0 ? ready : left
+    for (const { e, from } of batch) {
+      let entity = from as Record<string, Change['to']>
+      if (ready.length === 0) {
+        const page = [...current].find(([key, value]) => key.startsWith('n:') && value.type === 'CANVAS')
+        if (page) entity = { ...entity, [PLACE]: [page[0].slice(2), '~'] } as typeof entity
+      }
+      available.add(e)
+      changes.push({ e, f: WHOLE, to: entity as Change['to'] })
+    }
+    left = left.filter((change) => !batch.includes(change))
+  }
+
+  for (const [key, unit] of units) {
+    if (!unit.before) continue
+    const [e, name] = key.split('\n')
+    if (name === WHOLE || added.has(e)) continue
+    if (!targets.has(unit.last)) {
+      if (current.has(e)) kept.push({ e, unit: name, by: unit.last })
+      continue
+    }
+    const entity = current.get(e)
+    if (!entity) continue
+    for (const { f, from } of unit.before.values()) {
+      if (isEqual(entity[f], from)) continue
+      // A place whose old parent is gone cannot be put back.
+      if (f === PLACE && Array.isArray(from)) {
+        const parent = String(from[0])
+        if (parent !== root && !available.has(`n:${parent}`)) continue
+      }
+      const change: Change = { e, f }
+      if (entity[f] !== undefined) change.from = entity[f]
+      if (from !== undefined) change.to = from
+      changes.push(change)
+    }
+  }
+
+  // Layers a target added go, unless someone has used them since.
+  for (const e of added) {
+    const entity = current.get(e)
+    if (!entity) continue
+    const later = touchedLater.get(e)
+    if (later) kept.push({ e, unit: WHOLE, by: later })
+    else changes.push({ e, f: WHOLE, from: entity })
+  }
+  // A layer that stays keeps what holds it.
+  const staying = new Set(kept.filter((item) => item.unit === WHOLE).map((item) => item.e))
+  const removing = new Set(changes.filter((c) => c.f === WHOLE && c.to === undefined).map((c) => c.e))
+  for (const e of [...staying]) {
+    for (let place = current.get(e)?.[PLACE]; Array.isArray(place); ) {
+      const parent = `n:${String(place[0])}`
+      if (removing.delete(parent)) kept.push({ e: parent, unit: WHOLE, by: touchedLater.get(e) ?? '' })
+      place = current.get(parent)?.[PLACE]
+    }
+  }
+  return {
+    changes: changes.filter((c) => c.f !== WHOLE || c.to !== undefined || removing.has(c.e)),
+    kept
+  }
+}
+
+/** The document before every transaction after `index`, by undoing them from the newest back. */
+export function documentAt(
+  history: readonly Transaction[],
+  index: number,
+  current: FlatDocument
+): FlatDocument {
+  let document = current
+  for (let at = history.length - 1; at > index; at--) {
+    document = applyChanges(
+      document,
+      history[at].changes.toReversed().map(({ e, f, from }) => ({ e, f, to: from }))
+    )
+  }
+  return document
+}

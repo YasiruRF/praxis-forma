@@ -273,6 +273,7 @@
     "@open-pencil/drawio": "workspace:*",
     "@open-pencil/emit": "workspace:*",
     "@open-pencil/fig": "workspace:*",
+    "@praxis/forma": "workspace:*",
     "@open-pencil/html-engine": "workspace:*",
     "@open-pencil/kiwi": "workspace:*",
     "@open-pencil/mermaid": "workspace:*",
