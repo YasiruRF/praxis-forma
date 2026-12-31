@@ -220,6 +220,12 @@ export async function buildWasmModule(
     process.stdout.write(`${name} is up to date\n`)
     return
   }
+  if (process.env.FORMA_PREBUILT_WASM === '1') {
+    // Machines without Rust's WebAssembly target use the published engine (scripts/forma-setup.ts).
+    // The other modules serve tests alone, so their absence does not stop a build.
+    process.stdout.write(`${name}: using the prebuilt copy, if any\n`)
+    return
+  }
   if (check) {
     throw new Error(`${name} is missing or older than its sources; run bun run build:wasm`)
   }
