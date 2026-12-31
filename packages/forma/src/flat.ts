@@ -10,6 +10,8 @@ import type {
 } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
+import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
+import { ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import { PLACE, type Entity, type FlatDocument, type Json } from './types'
 
@@ -32,6 +34,9 @@ const GEOMETRY_FIELDS: ReadonlySet<string> = new Set(['fillGeometry', 'strokeGeo
 
 const LOCK_PLUGIN = 'praxis-forma'
 const LOCK_KEY = 'lock'
+
+/** What every table calls the document's root, whatever a graph names it. */
+export const ROOT = 'root'
 
 const BYTES = '$bytes'
 const MAP = '$map'
@@ -303,6 +308,26 @@ export function isInstanceCopy(graph: SceneGraph, node: SceneNode): boolean {
   return false
 }
 
+/** Whether a copy inside an instance is a slot whose layers are the instance's own. */
+export function ownsContent(graph: SceneGraph, node: SceneNode): boolean {
+  const property = slotPropertyId(node)
+  return property !== null && property !== undefined && ownsSlotContent(graph, node, property)
+}
+
+/**
+ * The key of the layer that holds `entity`, null at the top. Layers in an instance's slot are
+ * held by the instance, as the slot itself is a copy the document does not list.
+ */
+export function holderKey(document: FlatDocument, entity: Entity | undefined): string | null {
+  const place = entity?.[PLACE]
+  if (!Array.isArray(place)) return null
+  const parent = String(place[0])
+  if (document.has(`n:${parent}`)) return `n:${parent}`
+  if (parent === String(document.get('doc')?.root ?? '')) return null
+  const owner = parseInstanceLayerId(parent)?.owner
+  return `n:${owner ?? parent}`
+}
+
 /** The document as a flat table. `reference` is an earlier table whose order keys carry on. */
 export function flattenGraph(graph: SceneGraph, reference?: FlatDocument): FlatDocument {
   const flat: FlatDocument = new Map()
@@ -310,7 +335,7 @@ export function flattenGraph(graph: SceneGraph, reference?: FlatDocument): FlatD
   flat.set('doc', {
     kind: graph.documentKind,
     colorSpace: graph.documentColorSpace,
-    root: graph.rootId,
+    root: ROOT,
     ...(root && root.pluginData.length > 0 ? { pluginData: toJson(root.pluginData) ?? [] } : {}),
     ...(graph.enabledLibraries.size > 0
       ? { libraries: toJson(Object.fromEntries(graph.enabledLibraries)) ?? {} }
@@ -327,10 +352,18 @@ export function flattenGraph(graph: SceneGraph, reference?: FlatDocument): FlatD
       const node = graph.getNode(id)
       if (!node) continue
       flat.set(`n:${id}`, { ...layerEntity(node), [PLACE]: [parentId, keys[index]] })
-      if (node.type !== 'INSTANCE') visit(id, node.childIds)
+      if (node.type === 'INSTANCE') visitSlots(node)
+      else visit(id, node.childIds)
     }
   }
-  visit(graph.rootId, root?.childIds ?? [])
+  // An instance's copies come from its component, all but the layers in slots it fills itself.
+  const visitSlots = (parent: SceneNode) => {
+    for (const child of graph.getChildren(parent.id)) {
+      if (ownsContent(graph, child)) visit(child.id, child.childIds)
+      else visitSlots(child)
+    }
+  }
+  visit(ROOT, root?.childIds ?? [])
   return flat
 }
 

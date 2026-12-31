@@ -8,6 +8,7 @@ import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
+import { formaFormat } from './formats/forma/adapter'
 import type { DrawIOExportTarget } from './formats/drawio/export'
 import { exportFigFile, parseFigFile } from './formats/fig'
 import { dotLottieFormat, lottieFormat } from './formats/lottie/adapter'
@@ -497,7 +498,10 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
   }
 }
 
+export { formaFormat }
+
 export const BUILTIN_IO_FORMATS = [
+  formaFormat,
   figFormat,
   penFormat,
   sketchFormat,

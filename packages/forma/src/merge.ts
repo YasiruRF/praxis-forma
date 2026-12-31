@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit'
 
 import { applyChanges, byUnit, diffDocuments, unitOf } from './diff'
+import { holderKey } from './flat'
 import { PLACE, WHOLE, type Change, type Entity, type FlatDocument } from './types'
 
 export type ConflictKind =
@@ -34,43 +35,37 @@ export interface MergeResult {
 
 const layerId = (key: string) => key.slice(2)
 
-function placeParent(entity: Entity | undefined): string | null {
-  const place = entity?.[PLACE]
-  return Array.isArray(place) ? String(place[0]) : null
-}
-
 /** Every layer inside `key`, itself first. */
 function subtree(document: FlatDocument, key: string): string[] {
   const children = new Map<string, string[]>()
   for (const [e, entity] of document) {
-    const parent = placeParent(entity)
+    const parent = holderKey(document, entity)
     if (parent === null) continue
     children.set(parent, [...(children.get(parent) ?? []), e])
   }
   const found = [key]
   for (let index = 0; index < found.length; index++) {
-    found.push(...(children.get(layerId(found[index])) ?? []))
+    found.push(...(children.get(found[index]) ?? []))
   }
   return found
 }
 
 function insideItself(document: FlatDocument, key: string): boolean {
-  const start = layerId(key)
   const seen = new Set<string>()
-  let parent = placeParent(document.get(key))
+  let parent = holderKey(document, document.get(key))
   while (parent !== null) {
-    if (parent === start) return true
+    if (parent === key) return true
     if (seen.has(parent)) return false
     seen.add(parent)
-    parent = placeParent(document.get(`n:${parent}`))
+    parent = holderKey(document, document.get(parent))
   }
   return false
 }
 
 /** Whether a layer's parent, or the page above it, is gone. */
-function isOrphan(document: FlatDocument, key: string, root: string | null): boolean {
-  const parent = placeParent(document.get(key))
-  return parent !== null && parent !== root && !document.has(`n:${parent}`)
+function isOrphan(document: FlatDocument, key: string): boolean {
+  const parent = holderKey(document, document.get(key))
+  return parent !== null && !document.has(parent)
 }
 
 /**
@@ -142,10 +137,9 @@ export function mergeDocuments(
   }
   // Keeping a layer keeps what holds it too.
   for (const key of [...keptLayers]) {
-    for (let parent = placeParent(ours.get(key)); parent; ) {
-      const above = `n:${parent}`
+    for (let above = holderKey(ours, ours.get(key)); above; ) {
       if (!theirs.has(above) && ours.has(above)) keptLayers.add(above)
-      parent = placeParent(ours.get(above))
+      above = holderKey(ours, ours.get(above))
     }
   }
 
@@ -156,7 +150,7 @@ export function mergeDocuments(
       if (first.to === undefined) {
         if (!ours.has(e)) continue
         if (keptLayers.has(e)) {
-          const top = !keptLayers.has(`n:${placeParent(ours.get(e)) ?? ''}`)
+          const top = !keptLayers.has(holderKey(ours, ours.get(e)) ?? '')
           if (top) conflict('removed-theirs', e, WHOLE, [], changes)
         } else accepted.push(...changes)
         continue
@@ -187,7 +181,6 @@ export function mergeDocuments(
   }
 
   let merged = applyChanges(ours, accepted)
-  const root = String(merged.get('doc')?.root ?? '')
   // Two moves that are fine apart can nest a layer inside itself; theirs gives way.
   for (const change of accepted) {
     if (change.f !== PLACE || !insideItself(merged, change.e)) continue
@@ -198,12 +191,12 @@ export function mergeDocuments(
   for (let orphans = true; orphans; ) {
     orphans = false
     for (const key of [...merged.keys()]) {
-      if (!key.startsWith('n:') || !isOrphan(merged, key, root)) continue
+      if (!key.startsWith('n:') || !isOrphan(merged, key)) continue
       const back = ours.get(key)?.[PLACE]
       const place = merged.get(key)?.[PLACE]
       if (back !== undefined && !isEqual(back, place)) {
         merged = applyChanges(merged, [{ e: key, f: PLACE, to: back }])
-        if (!isOrphan(merged, key, root)) {
+        if (!isOrphan(merged, key)) {
           conflict('removed-ours', key, 'place', [], [{ e: key, f: PLACE, to: place }])
           continue
         }

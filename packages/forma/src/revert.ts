@@ -1,7 +1,8 @@
 import { isEqual } from 'es-toolkit'
 
 import { applyChanges, unitOf } from './diff'
-import { PLACE, WHOLE, type Change, type FlatDocument, type Transaction } from './types'
+import { holderKey } from './flat'
+import { PLACE, WHOLE, type Change, type Entity, type FlatDocument, type Transaction } from './types'
 
 export interface KeptChange {
   e: string
@@ -50,8 +51,11 @@ export function planRevert(
         }
       } else {
         touchedLater.set(change.e, id)
-        const place = change.f === PLACE ? change.to : (change.to as { [PLACE]?: unknown } | null)?.[PLACE]
-        if (Array.isArray(place)) touchedLater.set(`n:${String(place[0])}`, id)
+        const place = change.f === PLACE ? change.to : (change.to as Entity | null | undefined)?.[PLACE]
+        if (place) {
+          const holder = holderKey(current, { [PLACE]: place })
+          if (holder) touchedLater.set(holder, id)
+        }
         if (change.f === WHOLE && change.from !== undefined) added.delete(change.e)
       }
       unit.last = id
@@ -64,12 +68,12 @@ export function planRevert(
 
   // Layers removed by a target come back, parents first.
   const restoring = [...removed.values()].filter((change) => !current.has(change.e))
-  const root = String(current.get('doc')?.root ?? '')
+  const holderOf = (place: Change['to']) => holderKey(current, place ? { [PLACE]: place } : undefined)
   const available = new Set(current.keys())
   for (let left = restoring; left.length > 0; ) {
     const ready = left.filter(({ from }) => {
-      const place = (from as { [PLACE]?: unknown })[PLACE]
-      return !Array.isArray(place) || String(place[0]) === root || available.has(`n:${String(place[0])}`)
+      const holder = holderOf((from as Entity)[PLACE])
+      return holder === null || available.has(holder)
     })
     // A parent that is gone for good: the layer goes to the first page instead of being lost.
     const batch = ready.length > 0 ? ready : left
@@ -99,8 +103,8 @@ export function planRevert(
       if (isEqual(entity[f], from)) continue
       // A place whose old parent is gone cannot be put back.
       if (f === PLACE && Array.isArray(from)) {
-        const parent = String(from[0])
-        if (parent !== root && !available.has(`n:${parent}`)) continue
+        const holder = holderOf(from)
+        if (holder !== null && !available.has(holder)) continue
       }
       const change: Change = { e, f }
       if (entity[f] !== undefined) change.from = entity[f]
@@ -121,10 +125,9 @@ export function planRevert(
   const staying = new Set(kept.filter((item) => item.unit === WHOLE).map((item) => item.e))
   const removing = new Set(changes.filter((c) => c.f === WHOLE && c.to === undefined).map((c) => c.e))
   for (const e of [...staying]) {
-    for (let place = current.get(e)?.[PLACE]; Array.isArray(place); ) {
-      const parent = `n:${String(place[0])}`
-      if (removing.delete(parent)) kept.push({ e: parent, unit: WHOLE, by: touchedLater.get(e) ?? '' })
-      place = current.get(parent)?.[PLACE]
+    for (let holder = holderKey(current, current.get(e)); holder; ) {
+      if (removing.delete(holder)) kept.push({ e: holder, unit: WHOLE, by: touchedLater.get(e) ?? '' })
+      holder = holderKey(current, current.get(holder))
     }
   }
   return {

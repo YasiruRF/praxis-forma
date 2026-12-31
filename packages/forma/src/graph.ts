@@ -14,8 +14,11 @@ import {
   entityCollection,
   entityVariable,
   fromJson,
+  isInstanceCopy,
   layerField,
   layerFields,
+  ownsContent,
+  ROOT,
   withLock
 } from './flat'
 import { PLACE, WHOLE, type Change, type Entity, type FlatDocument } from './types'
@@ -26,7 +29,7 @@ export function buildGraph(
   images: ReadonlyMap<string, Uint8Array> = new Map()
 ): SceneGraph {
   const doc = flat.get('doc') ?? {}
-  const rootId = String(doc.root ?? 'root')
+  const rootId = ROOT
   const graph = new SceneGraph()
   graph.nodes = new Map()
   graph.rootId = rootId
@@ -53,17 +56,42 @@ export function buildGraph(
     const add = (parentId: string) => {
       for (const id of children.get(parentId) ?? []) {
         const entity = flat.get(`n:${id}`)
-        if (!entity) continue
+        if (!entity || graph.getNode(id)) continue
         graph.createNodeWithId(id, entity.type as NodeType, parentId, layerFields(entity))
         add(id)
       }
     }
     add(rootId)
+    // Filling a slot can bring in instances with slots of their own.
+    const slots = [...children.keys()].filter((id) => id !== rootId && !flat.has(`n:${id}`))
     fillInstances(graph, [...graph.nodes.values()])
+    for (let left = slots; left.length > 0; ) {
+      const ready = left.filter((id) => graph.getNode(id))
+      if (ready.length === 0) break
+      for (const slot of ready) {
+        emptySlot(graph, slot)
+        add(slot)
+      }
+      fillInstances(graph, [...graph.nodes.values()])
+      left = left.filter((id) => !ready.includes(id))
+    }
+    emptyOwnedSlots(graph, new Set(slots))
   })
   graph.reindexInstances()
   graph.clearAbsPosCache()
   return graph
+}
+
+function emptySlot(graph: SceneGraph, slot: string) {
+  for (const id of [...(graph.getNode(slot)?.childIds ?? [])]) graph.deleteNode(id)
+}
+
+/** A slot an instance emptied on purpose holds nothing, not its component's layers. */
+function emptyOwnedSlots(graph: SceneGraph, filled: ReadonlySet<string>) {
+  for (const node of [...graph.nodes.values()]) {
+    if (filled.has(node.id) || node.childIds.length === 0 || !graph.getNode(node.id)) continue
+    if (isInstanceCopy(graph, node) && ownsContent(graph, node)) emptySlot(graph, node.id)
+  }
 }
 
 /** Gives instances without layers the ones their components hold. */
@@ -107,6 +135,11 @@ export function applyToGraph(
   images: ReadonlyMap<string, Uint8Array> = new Map()
 ): void {
   for (const [hash, bytes] of images) if (!graph.images.has(hash)) graph.images.set(hash, bytes)
+  /** A parent as this graph names it. */
+  const parentOf = (place: readonly unknown[]) => {
+    const parent = String(place[0])
+    return parent === ROOT ? graph.rootId : parent
+  }
 
   const fieldChanges = new Map<string, Set<string>>()
   const created: string[] = []
@@ -131,27 +164,52 @@ export function applyToGraph(
 
   // Parents before children: a new layer needs somewhere to go.
   const children = childrenOf(target)
-  const pending = new Set(created)
+  const filled = new Set<string>()
+  let pending = new Set(created)
+  const waiting = new Set<string>()
   const create = (id: string) => {
     if (!pending.delete(id) || graph.getNode(id)) return
     const entity = target.get(`n:${id}`)
     const place = entity?.[PLACE]
     if (!entity || !Array.isArray(place)) return
-    const parent = String(place[0])
+    const parent = parentOf(place)
     create(parent)
-    if (!graph.getNode(parent)) return
-    graph.createNodeWithId(id, entity.type as NodeType, parent, layerFields(entity))
+    if (graph.getNode(parent)) {
+      graph.createNodeWithId(id, entity.type as NodeType, parent, layerFields(entity))
+    } else waiting.add(id)
   }
-  for (const id of created) create(id)
+  // A new instance's slots exist once it is filled, so what goes in them waits for that.
+  for (let before = -1; pending.size > 0 && pending.size !== before; ) {
+    before = pending.size
+    const slots = new Set<string>()
+    for (const id of pending) {
+      const place = target.get(`n:${id}`)?.[PLACE]
+      const parent = Array.isArray(place) ? String(place[0]) : ''
+      if (filled.has(parent) || !graph.getNode(parent) || target.has(`n:${parent}`)) continue
+      if (pending.size < created.length) slots.add(parent)
+    }
+    for (const slot of slots) {
+      filled.add(slot)
+      emptySlot(graph, slot)
+    }
+    for (const id of [...pending]) create(id)
+    fillInstances(
+      graph,
+      created.flatMap((id) => graph.getNode(id) ?? [])
+    )
+    pending = new Set(waiting)
+    waiting.clear()
+  }
 
   // Then places, so a layer moved out of one being removed is safe before it goes.
   const parents = new Set<string>()
   for (const id of placed) {
     const place = target.get(`n:${id}`)?.[PLACE]
-    if (Array.isArray(place)) parents.add(String(place[0]))
+    if (Array.isArray(place)) parents.add(parentOf(place))
   }
   for (const parent of parents) {
-    for (const [index, id] of (children.get(parent) ?? []).entries()) {
+    const listed = children.get(parent === graph.rootId ? ROOT : parent) ?? []
+    for (const [index, id] of listed.entries()) {
       const node = graph.getNode(id)
       const holder = graph.getNode(parent)
       if (!node || !holder) continue
@@ -184,10 +242,6 @@ export function applyToGraph(
       graph.syncInstance(id)
     }
   }
-  fillInstances(
-    graph,
-    created.flatMap((id) => graph.getNode(id) ?? [])
-  )
   graph.clearAbsPosCache()
 }
 

@@ -1,4 +1,5 @@
 import { byUnit } from './diff'
+import { holderKey } from './flat'
 import { PLACE, WHOLE, type Change, type Entity, type FlatDocument } from './types'
 
 /** What a lock can leave open, in the words a person or an agent writes. */
@@ -62,9 +63,9 @@ export function lockOf(document: FlatDocument, key: string): LockRule | null {
     if (!entity) return null
     const rule = parseLock(entity.lock)
     if (rule) return rule.edit === 'all' ? null : rule
-    const place = entity[PLACE]
-    if (!Array.isArray(place)) return null
-    at = `n:${String(place[0])}`
+    const holder = holderKey(document, entity)
+    if (!holder) return null
+    at = holder
   }
   return null
 }
@@ -112,10 +113,13 @@ export function checkLocks(
     const [first] = group
     const parents: string[] = []
     if (unit === WHOLE && first.to !== undefined) {
-      const place = (first.to as Entity)[PLACE]
-      if (Array.isArray(place)) parents.push(`n:${String(place[0])}`)
+      const holder = holderKey(before, first.to as Entity)
+      if (holder) parents.push(holder)
     } else parents.push(e)
-    if (unit === 'place' && Array.isArray(first.to)) parents.push(`n:${String(first.to[0])}`)
+    if (unit === 'place' && Array.isArray(first.to)) {
+      const holder = holderKey(before, { [PLACE]: first.to })
+      if (holder) parents.push(holder)
+    }
     const rule = parents
       .map((parent) => lockOf(before, parent))
       .find((lock) => lock && (lock.edit === 'none' || !lock.edit.includes(kind as never)))
@@ -130,8 +134,7 @@ export function checkLocks(
   )
   const orphans = (change: Change): boolean => {
     if (change.f !== WHOLE || change.to === undefined) return false
-    const place = (change.to as Entity)[PLACE]
-    return Array.isArray(place) && refused.has(`n:${String(place[0])}`)
+    return refused.has(holderKey(before, change.to as Entity) ?? '')
   }
   for (let more = refused.size > 0; more; ) {
     const next = allowed.filter(orphans)
@@ -147,14 +150,14 @@ export function checkLocks(
     rejected.filter(({ changes: [first] }) => first.f === WHOLE && first.to === undefined).map(({ e }) => e)
   )
   for (const e of [...locked]) {
-    for (let place = before.get(e)?.[PLACE]; Array.isArray(place); ) {
-      const parent = `n:${String(place[0])}`
-      const at = allowed.findIndex((change) => change.e === parent && change.f === WHOLE)
+    for (let parent = holderKey(before, before.get(e)); parent; ) {
+      const holder = parent
+      const at = allowed.findIndex((change) => change.e === holder && change.f === WHOLE)
       if (at >= 0) {
         const [change] = allowed.splice(at, 1)
-        rejected.push({ changes: [change], e: parent, kind: 'structure', reason: 'It holds a locked layer.' })
+        rejected.push({ changes: [change], e: holder, kind: 'structure', reason: 'It holds a locked layer.' })
       }
-      place = before.get(parent)?.[PLACE]
+      parent = holderKey(before, before.get(holder))
     }
   }
   return { allowed, rejected }

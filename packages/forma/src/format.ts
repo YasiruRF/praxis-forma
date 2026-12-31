@@ -1,10 +1,11 @@
 import { fromUint8Array, toUint8Array } from 'js-base64'
 
 import type { NodeType } from '@open-pencil/scene-graph'
+import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import { randomHex } from '@open-pencil/std/random'
 
-import { childrenOf, defaultEntity, siblingKeys } from './flat'
+import { childrenOf, defaultEntity, ROOT, siblingKeys } from './flat'
 import { PLACE, type Entity, type FlatDocument, type Json } from './types'
 
 export const FORMAT_VERSION = 1
@@ -91,6 +92,15 @@ export function serializeForma({ id, flat, images }: FormaFile): string {
   if (variables) lines.push(`,"variables":[\n${variables}\n]`)
   const pages = (children.get(String(_root)) ?? []).map((page) => layer(page, 1)).join(',\n')
   lines.push(`,"pages":[\n${pages}\n]`)
+  // Layers an instance put in its component's slots, by the slot they are in.
+  const slots = [...children].filter(([parent]) => parent !== String(_root) && !flat.has(`n:${parent}`))
+  if (slots.length > 0) {
+    const contents = slots.map(
+      ([slot, inside]) =>
+        ` {"slot":${JSON.stringify(slot)},"children":[\n${inside.map((child) => layer(child, 2)).join(',\n')}\n ]}`
+    )
+    lines.push(`,"slots":[\n${contents.join(',\n')}\n]`)
+  }
   if (images.size > 0) {
     const pictures = [...images]
       .sort(([a], [b]) => (a < b ? -1 : 1))
@@ -267,7 +277,7 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
   if (!Array.isArray(data.pages) || data.pages.length === 0) {
     throw new FormaFormatError('The file has no pages', ['"pages" must be a list with a page in it.'])
   }
-  const root = String(reference?.get('doc')?.root ?? 'root')
+  const root = ROOT
   const flat: FlatDocument = new Map()
   flat.set('doc', {
     kind: 'design',
@@ -301,7 +311,7 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
     while (taken.has(id)) id = randomHex(8)
     return id
   }
-  const visit = (list: Json[], parent: string, inPage: boolean) => {
+  const visit = (list: Json[], parent: string) => {
     const ids: string[] = []
     for (const raw of list) {
       if (!isRecord(raw)) {
@@ -342,7 +352,7 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
       }
       flat.set(`n:${id}`, entity)
       if (raw.children !== undefined) {
-        if (Array.isArray(raw.children)) visit(raw.children, id, inPage)
+        if (Array.isArray(raw.children)) visit(raw.children, id)
         else problems.push(`${label}: "children" must be a list.`)
       }
     }
@@ -354,7 +364,16 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
       if (entity) entity[PLACE] = [parent, keys[index]]
     }
   }
-  visit(data.pages, root, true)
+  visit(data.pages, root)
+  if (Array.isArray(data.slots)) {
+    for (const slot of data.slots) {
+      if (isRecord(slot) && typeof slot.slot === 'string' && Array.isArray(slot.children)) {
+        const owner = parseInstanceLayerId(slot.slot)?.owner
+        if (owner && taken.has(owner)) visit(slot.children, slot.slot)
+        else notes.push(`Left out the layers of slot ${slot.slot}, whose instance is gone.`)
+      }
+    }
+  }
   if (problems.length > 0) {
     throw new FormaFormatError(
       `The file has ${problems.length === 1 ? 'a problem' : `${problems.length} problems`}`,
