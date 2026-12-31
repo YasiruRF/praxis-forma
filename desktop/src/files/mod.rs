@@ -3,6 +3,7 @@
 
 pub mod clipboard;
 pub mod fig;
+pub mod forma;
 pub mod grants;
 pub mod recent;
 

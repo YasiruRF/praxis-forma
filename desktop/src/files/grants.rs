@@ -103,7 +103,7 @@ pub(crate) fn from_editor(label: &str) -> Result<(), String> {
     }
 }
 
-fn granted<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), String> {
+pub(crate) fn granted<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), String> {
     if app.fs_scope().is_allowed(path) {
         Ok(())
     } else {

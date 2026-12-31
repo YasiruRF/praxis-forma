@@ -56,14 +56,14 @@
       },
       {
         "id": "save-version",
-        "label": "Save to Version History…",
+        "label": "Name This Version…",
         "accelerator": "CmdOrCtrl+Alt+S",
-        "feature": "cloud-document"
+        "feature": "document"
       },
       {
         "id": "version-history",
-        "label": "Show Version History",
-        "feature": "cloud-document"
+        "label": "History",
+        "feature": "document"
       },
       {
         "type": "separator"

@@ -168,6 +168,8 @@ pub fn run() {
             files::fig::compress_fig_canvas,
             files::grants::allow_save_partial,
             files::grants::read_document_asset,
+            files::forma::read_forma_sidecar,
+            files::forma::write_forma_sidecar,
             #[cfg(feature = "native-test")]
             files::grants::native_test_allow_file,
             network::oauth::chatgpt_oauth_listen,
