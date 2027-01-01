@@ -15,7 +15,8 @@ import { minOf } from '@open-pencil/std/arrays'
 
 import type { AccentPreference, AccentPreset } from './schema'
 
-export const DEFAULT_ACCENT_PRESET: AccentPreset = 'blue'
+/** Praxis red. */
+export const DEFAULT_ACCENT_PRESET: AccentPreset = 'red'
 export const DEFAULT_ACCENT: Readonly<AccentPreference> = {
   kind: 'preset',
   preset: DEFAULT_ACCENT_PRESET
@@ -26,7 +27,7 @@ export const ACCENT_PRESET_COLORS: Readonly<Record<AccentPreset, string>> = {
   blue: '#2563EB',
   purple: '#9333EA',
   pink: '#BE185D',
-  red: '#B91C1C',
+  red: '#C1121F',
   orange: '#C2410C',
   yellow: '#A16207',
   green: '#15803D',
@@ -66,7 +67,7 @@ const REFERENCE_TOKENS: Readonly<Record<AccentTheme, Readonly<Record<DerivedToke
     '--color-accent': '#2563EB',
     '--color-panel-focus': '#2563EB',
     '--color-panel-selected': '#2563EB',
-    '--color-panel-selected-muted': '#E5E7EB',
+    '--color-panel-selected-muted': '#E8E8E8',
     '--color-primary': '#1D4ED8'
   }
 }
@@ -91,7 +92,7 @@ const INK = parseColor('#1F2328')
  */
 const TEXT_SURFACES: Readonly<Record<AccentTheme, readonly Color[]>> = {
   dark: ['#2A2A2A', '#242424', '#353535', '#383838'].map((hex) => parseColor(hex)),
-  light: ['#FFFFFF', '#F7F8FA', '#EEF1F5', '#F0F1F3'].map((hex) => parseColor(hex))
+  light: ['#FFFFFF', '#F8F8F8', '#F1F1F1', '#F2F2F2'].map((hex) => parseColor(hex))
 }
 
 export interface AccentPalette {

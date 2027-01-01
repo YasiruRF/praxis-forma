@@ -47,7 +47,12 @@ export function guidelinesSkill(title: string, text: string, uploadedAt = Date.n
   return { name, skillFile, files: [], uploadedAt }
 }
 
-export class SkillFileError extends Error {}
+export class SkillFileError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'SkillFileError'
+  }
+}
 
 /**
  * What a picked file adds. A skill says so in its first lines; any other writing is guidelines,

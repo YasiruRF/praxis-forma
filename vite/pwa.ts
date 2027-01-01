@@ -42,8 +42,8 @@ export function openPencilPwaPlugin({ disable = false }: { disable?: boolean } =
       orientation: 'any',
       start_url: '/',
       scope: '/',
-      theme_color: '#1e1e1e',
-      background_color: '#1e1e1e',
+      theme_color: '#ffffff',
+      background_color: '#ffffff',
       categories: ['design', 'productivity'],
       icons: [
         { src: '/brand/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

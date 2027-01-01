@@ -13,8 +13,8 @@ describe('stored theme', () => {
     expect(resolveAppTheme('auto', false)).toBe('light')
   })
 
-  test('follow the system before a theme is chosen, or for a value that is not one', () => {
-    expect(DEFAULT_THEME).toBe('auto')
+  test('start light, and follow the system for a value that is not a theme', () => {
+    expect(DEFAULT_THEME).toBe('light')
     expect(resolveAppTheme(null, false)).toBe('light')
     expect(resolveAppTheme(null, true)).toBe('dark')
     expect(resolveAppTheme('sepia', false)).toBe('light')

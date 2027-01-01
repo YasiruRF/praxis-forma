@@ -44,7 +44,7 @@ describe('deriveAccentPalette', () => {
       '--color-accent': '#2563EB',
       '--color-panel-focus': '#2563EB',
       '--color-panel-selected': '#2563EB',
-      '--color-panel-selected-muted': '#E5E7EB',
+      '--color-panel-selected-muted': '#E8E8E8',
       '--color-primary': '#1D4ED8',
       '--color-on-accent': '#FFFFFF',
       '--color-on-primary': '#FFFFFF'
@@ -148,7 +148,7 @@ describe('accentBaseColor', () => {
 
   test('takes the default accent where the desktop sets none', () => {
     expect(accentBaseColor({ kind: 'system' }, null)).toEqual(
-      accentBaseColor({ kind: 'preset', preset: 'blue' })
+      accentBaseColor({ kind: 'preset', preset: 'red' })
     )
   })
 })

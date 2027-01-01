@@ -8,7 +8,7 @@ export type AppTheme = (typeof APP_THEMES)[number]
 
 export const THEME_STORAGE_KEY = 'open-pencil:theme'
 /** The system's light or dark appearance, which new installs and Reset follow. */
-export const DEFAULT_THEME: AppTheme = 'auto'
+export const DEFAULT_THEME: AppTheme = 'light'
 
 /** The theme in effect; a stored value that is not a theme reads as the default, the system's. */
 export function resolveAppTheme(setting: unknown, prefersDark: boolean): 'dark' | 'light' {

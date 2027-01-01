@@ -18,6 +18,7 @@ bun run dev   # http://localhost:1420
 - Locks: agent tools cannot recolour or delete a locked layer, and partial locks allow only what they say. Agents get the reason.
 - Undoing a whole AI request while keeping what was done after it, from the history panel or the chat.
 - Templates (File > New from Template): event poster, flyer, business card, Instagram carousel and slides. Any `.forma` file works as one too: `forma new NAME.forma --from TEMPLATE.forma`.
+- Skills and guidelines added from the AI chat, by typing, uploading or dropping a file. Tested against a stand-in for an AI service, which received them.
 - Print (File > Export for Print): bleed, crop marks, CMYK by FOGRA39, FOGRA47 or the printer's own profile, and a check for common mistakes. The PDF is tested, but no print shop has proofed one.
 
 ## Works, tried on Linux
@@ -29,6 +30,7 @@ bun run dev   # http://localhost:1420
 ## Written, not tried
 
 - The installers. `.github/workflows/installers.yml` builds Windows, macOS (Apple silicon) and Linux ones, and all three build. Nobody has installed one yet; only a Linux debug build has been run.
+- Saving skills into a project folder from the desktop app. The code that writes them is tested, but not through the running app.
 - A custom printer profile in the print dialog.
 - Agents using the design skill on real briefs.
 
@@ -41,7 +43,7 @@ bun run dev   # http://localhost:1420
 - History is only for `.forma` files. In the browser it lives in that browser, not beside the file.
 - Pictures are stored inside the `.forma` file, which makes it large.
 - New Forma text is in English only.
-- The logo is still OpenPencil's. Replace it before sharing the app outside the team.
+- The red F is a placeholder logo. Put the real one in `assets/brand/mark.svg` and `mark-micro.svg`, then run `bun run generate:icons` and `bun run generate:icons --target desktop`.
 - Share links made by the desktop app, and the documentation links, still go to OpenPencil's site.
 - In print, sweep and other complex gradients use estimated in-between colours.
 

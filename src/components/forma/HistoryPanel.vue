@@ -105,6 +105,11 @@ function layerName(e: string) {
   return typeof name === 'string' && name ? name : 'A removed layer'
 }
 
+function changeText({ name, what, from, to }: DescribedChange) {
+  const said = to === undefined ? '' : ` ${from ?? 'default'} → ${to}`
+  return `${name}: ${what}${said}`
+}
+
 function show(e: string) {
   const id = e.slice(2)
   if (!e.startsWith('n:') || !store.graph.getNode(id)) return
@@ -271,10 +276,7 @@ function saveName() {
             :class="ui.change()"
             @click="show(change.e)"
           >
-            {{ change.name }}: {{ change.what
-            }}<template v-if="change.to !== undefined">
-              {{ change.from }} → {{ change.to }}</template
-            >
+            {{ changeText(change) }}
           </button>
           <p v-if="changes.length > CHANGES_SHOWN" :class="ui.sub()">
             and {{ changes.length - CHANGES_SHOWN }} more
