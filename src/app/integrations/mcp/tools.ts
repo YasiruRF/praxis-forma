@@ -23,7 +23,7 @@ import type { MCPConnection, MCPConnectionID } from './types'
 const TOOL_NAME_LIMIT = 64
 /** The most of a tool's name its server's part takes, so a long connection name leaves room. */
 const SERVER_PART_LIMIT = 24
-const CLIENT_INFO = { name: 'OpenPencil', version: '1.0.0' }
+const CLIENT_INFO = { name: 'Praxis Forma', version: '1.0.0' }
 
 /** One open session with an outside MCP server. */
 export interface MCPToolSession {
@@ -221,7 +221,7 @@ export function mcpTools(
         calls.delete(toolCallId)
         if (!shown || !isEqual(shown, asked)) {
           throw new MCPToolError(
-            `OpenPencil cannot confirm that ${name} on the ${connection.name} connection is what this call was allowed for, as the connection or its tools changed since or OpenPencil restarted, so the call was not sent. Call the tool again to ask the person.`
+            `Praxis Forma cannot confirm that ${name} on the ${connection.name} connection is what this call was allowed for, as the connection or its tools changed since or Praxis Forma restarted, so the call was not sent. Call the tool again to ask the person.`
           )
         }
         try {

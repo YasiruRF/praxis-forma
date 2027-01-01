@@ -51,21 +51,15 @@ export const HELP_MENU: AppMenuGroupSchema = {
     },
     { type: 'separator' },
     {
-      id: 'help-community',
-      label: 'Community on Discord',
-      handler: 'shell',
-      palette: { keywords: ['discord', 'chat', 'community', 'ask'] }
-    },
-    {
       id: 'help-github',
-      label: 'OpenPencil on GitHub',
+      label: 'Praxis Forma on GitHub',
       handler: 'shell',
       palette: { keywords: ['github', 'source', 'code', 'repository'] }
     },
     {
       id: 'support-openpencil',
       feature: 'donation',
-      label: 'Support OpenPencil…',
+      label: 'Support Praxis Forma…',
       handler: 'shell',
       palette: { keywords: ['donate', 'donation', 'sponsor', 'fund', 'tip'] }
     }

@@ -35,8 +35,8 @@ export function openPencilPwaPlugin({ disable = false }: { disable?: boolean } =
       globIgnores: ['assets/shiki/**']
     },
     manifest: {
-      name: 'OpenPencil',
-      short_name: 'OpenPencil',
+      name: 'Praxis Forma',
+      short_name: 'Praxis Forma',
       description: 'Open-source design editor',
       display: 'standalone',
       orientation: 'any',

@@ -39,8 +39,8 @@ export default defineConfig(async ({ command, mode }) => {
   const build = buildMode(mode)
   const { automation, cloudSite, outDir } = build
   const env = loadEnv(mode, __dirname, 'VITE_')
-  // `VITE_OPENPENCIL_CLOUD=off` builds the editor without OpenPencil Cloud.
-  const cloud = env.VITE_OPENPENCIL_CLOUD !== 'off'
+  // Forma needs no account or server: `VITE_OPENPENCIL_CLOUD=on` adds OpenPencil Cloud.
+  const cloud = env.VITE_OPENPENCIL_CLOUD === 'on'
   // The development server the browser tests start for `*.dev-server.spec.ts`.
   const browserTests = command === 'serve' && process.env.OPENPENCIL_BROWSER_TESTS === '1'
   await ensureBrandAssets(['web'])

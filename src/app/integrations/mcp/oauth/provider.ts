@@ -79,7 +79,7 @@ export function mcpOAuthProvider(
     },
     get clientMetadata(): OAuthClientMetadata {
       return {
-        client_name: 'OpenPencil',
+        client_name: 'Praxis Forma',
         redirect_uris: [redirect()],
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],

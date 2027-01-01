@@ -14,7 +14,7 @@ export const notificationMessageDefaults = {
   linkCopied: 'Link copied to clipboard.',
   clipboardMissingDesignData: 'Clipboard does not contain design data.',
   clipboardAccessBlocked: 'Clipboard access is blocked in this browser context.',
-  clipboardNothingToPaste: 'The clipboard holds nothing OpenPencil can paste.',
+  clipboardNothingToPaste: 'The clipboard holds nothing Praxis Forma can paste.',
   copiedAs: params('Copied as {format}.'),
   copiedProperties: 'Copied properties.',
   tokensLeftOut: params('Left out of the stylesheet: {names}.'),
@@ -25,7 +25,7 @@ export const notificationMessageDefaults = {
   ),
   designTokensImported: params('Imported {count} design tokens.'),
   unsupportedVariableExpressions: params(
-    'OpenPencil can’t evaluate these variables yet, so layers keep the values saved in the file: {names}.'
+    'Praxis Forma can’t evaluate these variables yet, so layers keep the values saved in the file: {names}.'
   ),
   nodeID: 'node ID',
   nodeIDs: 'node IDs',
@@ -64,7 +64,7 @@ export const notificationMessageDefaults = {
   deepLinkPickerDismissed: 'Link cancelled: no file was chosen.',
   deepLinkCancelled: params('Link cancelled: expected a file ending in “{file}”.'),
   deepLinkNodeNotFound: params('Node “{node}” was not found in “{file}”.'),
-  openQueuedFilesFailed: params('Could not open the files handed to OpenPencil: {error}'),
+  openQueuedFilesFailed: params('Could not open the files handed to Praxis Forma: {error}'),
   unexpectedError: 'An unexpected error occurred'
 } as const
 

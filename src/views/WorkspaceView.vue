@@ -156,7 +156,7 @@ const welcomeShown =
 const sharingStarted = startSharing()
 // Release builds show campaigns, such as the donation ask; development and test runs would only
 // be interrupted.
-const showsCampaigns = import.meta.env.PROD && !appRuntimeConfig.test
+const showsCampaigns = false
 // One question per launch: a first run is asked about usage stats once the welcome closes, and
 // a later launch about usage stats if still unanswered, otherwise shows a campaign that is due.
 if (welcomeShown) {

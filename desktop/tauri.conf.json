@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OpenPencil",
+  "productName": "Praxis Forma",
   "version": "0.19.0",
-  "identifier": "net.dannote.open-pencil",
+  "identifier": "com.praxis.forma",
   "build": {
     "beforeDevCommand": "bun run generate:icons --target desktop && bun run generate:tauri-menu && bun run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "OpenPencil",
+        "title": "Praxis Forma",
         "width": 1280,
         "height": 800,
         "dragDropEnabled": false,
@@ -53,6 +53,14 @@
       "icons/icon.ico"
     ],
     "fileAssociations": [
+      {
+        "ext": ["forma"],
+        "name": "Praxis Forma Document",
+        "description": "Praxis Forma document",
+        "role": "Editor",
+        "mimeType": "application/x-forma+json",
+        "rank": "Owner"
+      },
       {
         "ext": ["pen"],
         "name": "Pencil Design File",
@@ -144,7 +152,7 @@
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU4QzBCRjBFNzhFNEVEMDEKUldRQjdlUjREci9BV0hLaEJPeG5tRXdsWkhQWFdEa0VxcEtNR1o1S2VJeGlKU1VDTldQTi9wYncK",
       "requireSignedVersion": true,
       "endpoints": [
-        "https://github.com/open-pencil/open-pencil/releases/latest/download/latest.json"
+        "https://github.com/YasiruRF/praxis-forma/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

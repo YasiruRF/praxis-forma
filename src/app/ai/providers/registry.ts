@@ -26,7 +26,7 @@ const MODEL_PROVIDER_ADAPTERS = {
         apiKey: config.apiKey,
         fetch: runtime.fetch,
         headers: {
-          'X-OpenRouter-Title': 'OpenPencil',
+          'X-OpenRouter-Title': 'Praxis Forma',
           'HTTP-Referer': 'https://github.com/open-pencil/open-pencil'
         }
       })

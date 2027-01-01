@@ -83,7 +83,7 @@ describe('MCP OAuth sign-in', () => {
     expect(page.searchParams.get('resource')).toBe(OAUTH_MCP_URL)
     expect(server.registrations).toEqual([
       expect.objectContaining({
-        client_name: 'OpenPencil',
+        client_name: 'Praxis Forma',
         redirect_uris: [OAUTH_REDIRECT_URL],
         token_endpoint_auth_method: 'none'
       })

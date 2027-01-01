@@ -841,16 +841,12 @@
         "type": "separator"
       },
       {
-        "id": "help-community",
-        "label": "Community on Discord"
-      },
-      {
         "id": "help-github",
-        "label": "OpenPencil on GitHub"
+        "label": "Praxis Forma on GitHub"
       },
       {
         "id": "support-openpencil",
-        "label": "Support OpenPencil…",
+        "label": "Support Praxis Forma…",
         "feature": "donation"
       }
     ]

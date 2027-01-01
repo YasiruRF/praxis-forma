@@ -67,7 +67,6 @@ describe('APP_MENU_SCHEMA', () => {
       'check-updates',
       'report-problem',
       'diagnostics',
-      'help-community',
       'help-github',
       'support-openpencil'
     ])
@@ -103,7 +102,6 @@ describe('APP_MENU_SCHEMA', () => {
       'check-updates',
       'report-problem',
       'diagnostics',
-      'help-community',
       'help-github',
       'support-openpencil'
     ])
