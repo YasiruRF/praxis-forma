@@ -1,6 +1,7 @@
 import { isCanvasTextInput } from '@open-pencil/vue/canvas/text-edit'
 
 import { isCloudBinding, openVersionDialog, openVersionHistory, saveDocument } from '@/app/cloud/integration'
+import { printDialogOpen } from '@/app/print/dialog'
 import { saveWithFeedback } from '@/app/document/io/save/feedback'
 import { getActiveEditorStore, type EditorStore } from '@/app/editor/active-store'
 import { whenDocumentOpened } from '@/app/editor/preparation/opened'
@@ -56,6 +57,9 @@ export function createSaveMenuActions() {
         isOpen: () => getTabForStore(store) !== undefined,
         hasUnsavedChanges: () => store.hasUnsavedChanges()
       })
+    }),
+    'export-print': onDocument(() => {
+      printDialogOpen.value = true
     }),
     'save-to': onDocument((store) => void openSaveTo(store)),
     'save-version': onDocument((store) => {

@@ -30,6 +30,7 @@ export const menuMessageDefaults = {
   exportSelection: 'Export selection…',
   exportSelectionAsPNG: 'Export selection as PNG',
   exportSelectionAsSVG: 'Export selection as SVG',
+  exportForPrint: 'Export for Print…',
   exportSelectionAsPPTX: 'Export selection as PPTX',
   exportSelectionAsDrawIO: 'Export selection as draw.io',
   exportSelectionAsFig: 'Export selection as .fig',

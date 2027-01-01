@@ -123,6 +123,13 @@ export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
       { id: 'a4', name: 'A4', width: 595, height: 842 },
       { id: 'a5', name: 'A5', width: 420, height: 595 },
       { id: 'a6', name: 'A6', width: 297, height: 420 },
+      { id: 'a3', name: 'A3', width: 842, height: 1191 },
+      { id: 'a2', name: 'A2', width: 1191, height: 1684 },
+      { id: 'a1', name: 'A1', width: 1684, height: 2384 },
+      { id: 'flyer-dl', name: 'DL flyer', width: 281, height: 595 },
+      { id: 'business-card', name: 'Business card 85 × 55 mm', width: 241, height: 156 },
+      { id: 'business-card-us', name: 'Business card 3.5 × 2 in', width: 252, height: 144 },
+      { id: 'roll-up', name: 'Roll-up 850 × 2000 mm', width: 2409, height: 5669 },
       { id: 'letter', name: 'Letter', width: 612, height: 792 },
       { id: 'tabloid', name: 'Tabloid', width: 792, height: 1224 }
     ]

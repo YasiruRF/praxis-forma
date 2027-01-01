@@ -1,3 +1,5 @@
+/// <reference path="./lcms-wasm.d.ts" />
+
 /** Press inks for screen colours, by an ICC profile a printer names or supplies. */
 export interface PressProfile {
   name: string

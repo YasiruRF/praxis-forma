@@ -52,6 +52,11 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
       global: true
     },
     {
+      id: 'export-print',
+      keys: menuKeys('export-print'),
+      run: saving['export-print']
+    },
+    {
       id: 'save-version',
       keys: menuKeys('save-version'),
       run: saving['save-version']

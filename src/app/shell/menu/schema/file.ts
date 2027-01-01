@@ -65,6 +65,7 @@ export const FILE_MENU: AppMenuGroupSchema = {
         }
       ]
     },
+    { id: 'export-print', feature: 'document', label: 'Export for Print…', shortcut: 'Mod+Alt+P' },
     { type: 'separator' },
     { id: 'autosave', label: 'Autosave', checkbox: true, feature: 'local-file' },
     { id: 'close', feature: 'document', label: 'Close Tab', shortcut: 'Mod+W' },

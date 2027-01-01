@@ -97,6 +97,12 @@
         ]
       },
       {
+        "id": "export-print",
+        "label": "Export for Print…",
+        "accelerator": "CmdOrCtrl+Alt+P",
+        "feature": "document"
+      },
+      {
         "type": "separator"
       },
       {
