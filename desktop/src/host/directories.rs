@@ -190,7 +190,7 @@ const SAVED_DOCUMENTS: &[&str] = &["fig", "jam", "deck"];
 /// The documents the desktop app opens: those it saves and the files it is associated with
 /// (`fileAssociations` in `desktop/tauri.conf.json`).
 const OPENED_DOCUMENTS: &[&str] = &[
-    "fig", "jam", "deck", "pen", "sketch", "drawio", "dio", "mmd", "mermaid",
+    "forma", "fig", "jam", "deck", "pen", "sketch", "drawio", "dio", "mmd", "mermaid",
 ];
 
 /// Whether `path`'s extension is one of `extensions`, in any case.

@@ -18,7 +18,7 @@ pub fn file_association_path(path: &Path) -> Option<PathBuf> {
     let ext = path.extension()?.to_string_lossy().to_lowercase();
     matches!(
         ext.as_str(),
-        "fig" | "jam" | "deck" | "pen" | "sketch" | "drawio" | "dio" | "mmd" | "mermaid"
+        "forma" | "fig" | "jam" | "deck" | "pen" | "sketch" | "drawio" | "dio" | "mmd" | "mermaid"
     )
     .then_some(path)
 }
