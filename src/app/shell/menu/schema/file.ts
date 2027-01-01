@@ -14,6 +14,17 @@ export const FILE_MENU: AppMenuGroupSchema = {
   items: [
     { id: 'new', label: 'New Design', shortcut: 'Mod+N' },
     { id: 'new-board', label: 'New Board' },
+    {
+      id: 'new-from-template',
+      label: 'New from Template',
+      sub: [
+        { id: 'template-event-poster-a3', label: 'Event Poster, A3', handler: 'shell' },
+        { id: 'template-flyer-a5', label: 'Flyer, A5', handler: 'shell' },
+        { id: 'template-business-card', label: 'Business Card', handler: 'shell' },
+        { id: 'template-instagram-carousel', label: 'Instagram Carousel', handler: 'shell' },
+        { id: 'template-slides', label: 'Slides', handler: 'shell' }
+      ]
+    },
     { id: 'new-tab', label: 'New Tab', shortcut: 'Mod+T' },
     { id: 'open', label: 'Open…', shortcut: 'Mod+O' },
     { id: 'open-url', label: 'Open from URL…' },

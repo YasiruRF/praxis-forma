@@ -1,0 +1,18 @@
+{"forma":1,"id":"ba6ae1819ccb0cb30920117f","document":{"colorSpace":"srgb","kind":"design"}
+,"pages":[
+ {"id":"1:1","type":"CANVAS","name":"Page 1","width":0,"height":0,"children":[
+  {"id":"1:2","type":"FRAME","name":"Poster","x":0,"y":0,"width":842,"height":1191,"clipsContent":true,"fills":[{"type":"SOLID","color":"#F4F1EA","opacity":1,"visible":true}],"children":[
+   {"id":"1:3","type":"RECTANGLE","name":"Colour block","x":-9,"y":-9,"width":860,"height":709,"fills":[{"type":"SOLID","color":"#E4572E","opacity":1,"visible":true}]},
+   {"id":"1:4","type":"TEXT","name":"Organiser","x":60,"y":60,"width":500,"height":24,"text":"Organiser name","fills":[{"type":"SOLID","color":"#F4F1EA","opacity":1,"visible":true}],"fontFamily":"Inter","fontSize":18,"fontWeight":600,"lineHeight":{"unit":"PIXELS","value":20},"textAlignHorizontal":"LEFT","textAutoResize":"NONE"},
+   {"id":"1:5","type":"TEXT","name":"Title","x":54,"y":300,"width":734,"height":340,"text":"Event\ntitle here","fills":[{"type":"SOLID","color":"#F4F1EA","opacity":1,"visible":true}],"fontFamily":"Inter","fontSize":160,"fontWeight":800,"letterSpacing":{"unit":"PIXELS","value":-6},"lineHeight":{"unit":"PIXELS","value":150},"textAlignHorizontal":"LEFT","textAutoResize":"NONE"},
+   {"id":"1:6","type":"TEXT","name":"Description","x":60,"y":760,"width":440,"height":120,"text":"One or two sentences on what happens and who should come. Keep it short enough to read while walking past.","fills":[{"type":"SOLID","color":"#14171A","opacity":1,"visible":true}],"fontFamily":"Inter","fontSize":20,"fontWeight":400,"lineHeight":{"unit":"PIXELS","value":30},"textAlignHorizontal":"LEFT","textAutoResize":"NONE"},
+   {"id":"1:7","type":"TEXT","name":"Date","x":60,"y":980,"width":340,"height":56,"text":"00 Month","fills":[{"type":"SOLID","color":"#14171A","opacity":1,"visible":true}],"fontFamily":"Inter","fontSize":44,"fontWeight":700,"lineHeight":{"unit":"PIXELS","value":48},"textAlignHorizontal":"LEFT","textAutoResize":"NONE"},
+   {"id":"1:8","type":"TEXT","name":"Time","x":60,"y":1040,"width":340,"height":32,"text":"0:00 to 0:00","fills":[{"type":"SOLID","color":"#14171A","opacity":1,"visible":true}],"fontFamily":"Inter","fontSize":22,"fontWeight":400,"lineHeight":{"unit":"PIXELS","value":24},"textAlignHorizontal":"LEFT","textAutoResize":"NONE"},
+   {"id":"1:9","type":"TEXT","name":"Place","x":441,"y":980,"width":341,"height":56,"text":"Venue","fills":[{"type":"SOLID","color":"#14171A","opacity":1,"visible":true}],"fontFamily":"Inter","fontSize":44,"fontWeight":700,"lineHeight":{"unit":"PIXELS","value":48},"textAlignHorizontal":"LEFT","textAutoResize":"NONE"},
+   {"id":"1:10","type":"TEXT","name":"Address","x":441,"y":1040,"width":341,"height":32,"text":"Street, city","fills":[{"type":"SOLID","color":"#14171A","opacity":1,"visible":true}],"fontFamily":"Inter","fontSize":22,"fontWeight":400,"lineHeight":{"unit":"PIXELS","value":24},"textAlignHorizontal":"LEFT","textAutoResize":"NONE"},
+   {"id":"1:11","type":"RECTANGLE","name":"Rule","x":60,"y":950,"width":722,"height":2,"fills":[{"type":"SOLID","color":"#14171A","opacity":1,"visible":true}]},
+   {"id":"1:12","type":"TEXT","name":"Link","x":60,"y":1100,"width":722,"height":28,"text":"website.example/event","fills":[{"type":"SOLID","color":"#14171A","opacity":1,"visible":true}],"fontFamily":"Inter","fontSize":20,"fontWeight":600,"lineHeight":{"unit":"PIXELS","value":22},"textAlignHorizontal":"LEFT","textAutoResize":"NONE"}
+  ]}
+ ]}
+]
+}

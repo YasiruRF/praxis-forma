@@ -10,6 +10,7 @@ import { problemReportIssueURL, type EditorSite } from '@/app/shell/support/guid
 import { openExternalLink } from '@/app/shell/ui'
 import { checkForAppUpdate } from '@/app/shell/updater/check'
 import type { UpdaterMessages } from '@/app/shell/updater/messages'
+import { openTemplate, TEMPLATES } from '@/app/templates/open'
 import {
   COMMUNITY_URL,
   DOCS_URL,
@@ -54,6 +55,9 @@ export function createHelpMenuActions(updates: Ref<UpdaterMessages>): Record<str
     'help-docs': () => open(DOCS_URL),
     'help-shortcuts': () => open(KEYBOARD_SHORTCUTS_URL),
     'help-whats-new': () => open(releaseNotesURL(APP_VERSION)),
+    ...Object.fromEntries(
+      TEMPLATES.map((template) => [`template-${template.id}`, () => void openTemplate(template)])
+    ),
     'open-tour': openTourFromMenu,
     'check-updates': () => void checkForAppUpdate({ messages: updates }),
     'report-problem': reportProblem,

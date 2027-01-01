@@ -17,6 +17,7 @@ bun run dev   # http://localhost:1420
 - Another program changing the open `.forma` file: separate changes merge. On a clash yours stays and the panel asks, also after the file is closed and opened again.
 - Locks: agent tools cannot recolour or delete a locked layer, and partial locks allow only what they say. Agents get the reason.
 - Undoing a whole AI request while keeping what was done after it, from the history panel or the chat.
+- Templates (File > New from Template): event poster, flyer, business card, Instagram carousel and slides. Any `.forma` file works as one too: `forma new NAME.forma --from TEMPLATE.forma`.
 - Print (File > Export for Print): bleed, crop marks, CMYK by FOGRA39, FOGRA47 or the printer's own profile, and a check for common mistakes. The PDF is tested, but no print shop has proofed one.
 
 ## Works, tried on Linux
@@ -33,7 +34,6 @@ bun run dev   # http://localhost:1420
 
 ## Not started
 
-- Ready-made templates. Any `.forma` file works as one: `forma new NAME.forma --from TEMPLATE.forma`.
 - Code signing, so Windows and macOS will warn about an unknown publisher, and a signing key for updates, so no update can install.
 
 ## Known limits

@@ -12,6 +12,32 @@
         "label": "New Board"
       },
       {
+        "id": "new-from-template",
+        "label": "New from Template",
+        "sub": [
+          {
+            "id": "template-event-poster-a3",
+            "label": "Event Poster, A3"
+          },
+          {
+            "id": "template-flyer-a5",
+            "label": "Flyer, A5"
+          },
+          {
+            "id": "template-business-card",
+            "label": "Business Card"
+          },
+          {
+            "id": "template-instagram-carousel",
+            "label": "Instagram Carousel"
+          },
+          {
+            "id": "template-slides",
+            "label": "Slides"
+          }
+        ]
+      },
+      {
         "id": "new-tab",
         "label": "New Tab",
         "accelerator": "CmdOrCtrl+T"

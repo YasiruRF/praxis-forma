@@ -64,13 +64,21 @@ export const create = defineCommand({
       default: 'a4'
     },
     pages: { type: 'string', description: 'How many frames, as for a carousel', default: '1' },
-    from: { type: 'string', description: 'A .forma file to copy as a template' }
+    from: {
+      type: 'string',
+      description:
+        'A .forma file, or event-poster-a3, flyer-a5, business-card, instagram-carousel, slides'
+    }
   },
   async run({ args }) {
     if (await exists(args.file)) throw new Error(`${args.file} already exists.`)
     const id = randomHex(12)
     if (args.from) {
-      const { flat, images } = parseForma(await readFile(args.from, 'utf8'))
+      const shipped = fileURLToPath(
+        new URL(`../../../../public/templates/${args.from}.forma`, import.meta.url)
+      )
+      const from = /^[\w-]+$/.test(args.from) && (await exists(shipped)) ? shipped : args.from
+      const { flat, images } = parseForma(await readFile(from, 'utf8'))
       await writeFile(args.file, serializeForma({ id, flat, images }))
     } else {
       const [width, height] = sizeOf(args.size)

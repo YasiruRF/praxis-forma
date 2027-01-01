@@ -18,9 +18,10 @@ export const CLOUD_INCLUDED: boolean = false
 // Still the identifier Home and Save to compare locations with; no provider registers it.
 export { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
 
-/** The tour lives in OpenPencil Cloud's gallery, which a build without Cloud cannot reach. */
+/** The tour that ships with the app, as a build without Cloud cannot reach its gallery. */
 export async function fetchOfficialTour(): Promise<Uint8Array | null> {
-  return null
+  const response = await fetch(`${import.meta.env.BASE_URL}demo.fig`)
+  return response.ok ? new Uint8Array(await response.arrayBuffer()) : null
 }
 
 /** Nothing opens from a Cloud link without Cloud. */

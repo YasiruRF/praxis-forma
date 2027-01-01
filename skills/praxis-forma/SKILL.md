@@ -10,7 +10,7 @@ A `.forma` file is JSON with one layer on each line. Edit it as text, or use the
 ## Work in this order
 
 1. Read the brief. If the size or the exact words are missing, ask. Never invent names, dates, prices or claims.
-2. `forma new NAME.forma --size a4`, or `--from TEMPLATE.forma` when there is a template. Run `forma new --help` for the sizes.
+2. `forma new NAME.forma --size a4`, or `--from TEMPLATE.forma` when there is a template. Shipped ones go by name: `event-poster-a3`, `flyer-a5`, `business-card`, `instagram-carousel`, `slides`. Their words, colours and font are placeholders: replace every one. Run `forma new --help` for the sizes.
 3. Read `design.md`, then decide the one thing a viewer must see first. Plan the grid and type sizes before placing layers.
 4. Edit the file. `format.md` has the fields.
 5. `forma check NAME.forma`. Fix everything it reports.
