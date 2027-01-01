@@ -14,7 +14,8 @@ const frontmatterSchema = v.object({
   name: v.optional(v.string()),
   description: v.optional(v.string()),
   'disable-model-invocation': v.optional(v.boolean()),
-  'user-invocable': v.optional(v.boolean())
+  'user-invocable': v.optional(v.boolean()),
+  'always-apply': v.optional(v.boolean())
 })
 
 export type SkillParseResult =
@@ -97,7 +98,8 @@ export function parseSkill(text: string, folderName: string | null): SkillParseR
       description,
       instructions: frontmatter.body.trim(),
       modelInvocable: fields['disable-model-invocation'] !== true,
-      userInvocable: fields['user-invocable'] !== false
+      userInvocable: fields['user-invocable'] !== false,
+      ...(fields['always-apply'] === true && { always: true as const })
     },
     warnings
   }

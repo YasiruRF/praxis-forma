@@ -18,6 +18,7 @@ import {
   skillFromUpload,
   skillsFromUploads,
   type SkillUpload,
+  type StoredSkill,
   type UploadedSkillStore
 } from './sources/uploaded'
 import type { Skill, SkillScan } from './types'
@@ -114,6 +115,15 @@ async function readSkills(): Promise<void> {
       problems: problems.filter((problem) => problem.source !== 'project')
     }
   }
+}
+
+/** Keeps a skill in the app, for this person's chats in every document. */
+export async function keepSkill(skill: StoredSkill, replace: boolean): Promise<boolean> {
+  const store = uploadedSkillStore()
+  if (!replace && (await store.list()).some(({ name }) => name === skill.name)) return false
+  await store.put(skill)
+  await refreshSkills()
+  return true
 }
 
 /** Keeps a picked file as a skill when it is one, replacing an upload with the same name. */

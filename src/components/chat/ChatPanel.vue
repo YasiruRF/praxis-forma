@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { computed, onActivated, onMounted, provide, useTemplateRef, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
@@ -28,6 +29,8 @@ import {
   ReviewModelMissingError
 } from '@/app/ai/review/run'
 import { useChatReview } from '@/app/ai/review/use'
+import { isSkillFile } from '@/app/ai/skills/add'
+import { addSkillFiles } from '@/app/ai/skills/add-with-feedback'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { cloudBillingURL } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
@@ -123,6 +126,20 @@ const { dragging: draggingImages } = useImageDrop(panel, {
   accepts: isAttachableImageFile,
   onImages: (files) => chatInput.value?.dropFiles(files)
 })
+// Skills and guidelines are kept rather than attached, so they need no room in the message. Taken
+// before the window would open them as designs.
+useEventListener(
+  panel,
+  'drop',
+  (event: DragEvent) => {
+    const skills = [...(event.dataTransfer?.files ?? [])].filter(isSkillFile)
+    if (skills.length === 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    void addSkillFiles(skills)
+  },
+  { capture: true }
+)
 let viewGeneration = 0
 
 /**

@@ -8,6 +8,8 @@ export interface SkillDefinition {
   modelInvocable: boolean
   /** Offered for the user to run by name; `user-invocable: false` turns this off. */
   userInvocable: boolean
+  /** Guidelines: in every chat's instructions, rather than loaded when a request matches. */
+  always?: true
 }
 
 /**

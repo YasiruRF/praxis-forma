@@ -33,7 +33,8 @@ test('design-to-code is offered by default and loads the codegen guidelines', as
 
 test("a skill the user added under a built-in skill's name is used instead", () => {
   const own = skillFixture({ name: 'design-to-code', source: 'openpencil' })
-  expect(enabledSkillsFrom([own, ...BUILT_IN_SKILLS], NO_PREFERENCES)).toEqual([own])
+  const used = enabledSkillsFrom([own, ...BUILT_IN_SKILLS], NO_PREFERENCES)
+  expect(used.filter((skill) => skill.name === own.name)).toEqual([own])
 })
 
 test('turning the built-in source off leaves its skills out', () => {

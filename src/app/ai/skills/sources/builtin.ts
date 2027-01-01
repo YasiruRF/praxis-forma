@@ -1,5 +1,7 @@
 import { CODEGEN_PROMPT } from '@open-pencil/core/tools'
 
+import designRules from '../../../../../skills/praxis-forma/design.md?raw'
+import printRules from '../../../../../skills/praxis-forma/print.md?raw'
 import type { Skill } from '../types'
 
 /** Nothing to read: a built-in skill is its instructions, with no folder behind it. */
@@ -13,6 +15,19 @@ function noFiles(path: string): Promise<string> {
  * same name is the one used.
  */
 export const BUILT_IN_SKILLS: readonly Skill[] = [
+  {
+    name: 'graphic-design',
+    description:
+      'Layout, type, spacing, colour and print rules for posters, flyers, business cards, social posts, carousels, slides and banners. Use before making or restyling any such design, and before preparing one for print.',
+    instructions: `${designRules}\n\n${printRules}\n\nIn the editor, the person makes the PDF with File > Export for Print; you cannot run the \`forma\` command here.`,
+    modelInvocable: true,
+    userInvocable: true,
+    source: 'builtin',
+    location: 'graphic-design',
+    files: [],
+    readFile: noFiles,
+    warnings: []
+  },
   {
     name: 'design-to-code',
     description:

@@ -117,7 +117,7 @@ function storedSkill(
 /** A picked file as a skill: a ZIP of the folder, or a SKILL.md on its own. */
 export async function skillFromUpload(file: File, uploadedAt = Date.now()): Promise<SkillUpload> {
   if (file.size > MAX_ARCHIVE_BYTES) return { ok: false, reason: 'too-large' }
-  if (/\.zip$/i.test(file.name)) {
+  if (/\.(zip|skill)$/i.test(file.name)) {
     return skillFromArchive(new Uint8Array(await file.arrayBuffer()), uploadedAt)
   }
   if (file.size > MAX_FILE_BYTES) return { ok: false, reason: 'too-large' }

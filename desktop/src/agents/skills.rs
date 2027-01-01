@@ -39,6 +39,10 @@ pub enum SkillError {
     Listing,
     #[error("Could not read the skill file.")]
     Reading,
+    #[error("The document is not in a project folder.")]
+    NoProject,
+    #[error("Could not write the skill into the project.")]
+    Writing,
 }
 
 #[derive(Debug, serde::Serialize, PartialEq)]
@@ -215,6 +219,155 @@ pub async fn project_skill_folders(dir: PathBuf) -> Result<Vec<PathBuf>, SkillEr
     })
     .await
     .map_err(|_| SkillError::Searching)
+}
+
+/// A file of a skill to write, by its path inside the skill's folder.
+#[derive(Debug, serde::Deserialize)]
+pub struct NewSkillFile {
+    path: String,
+    content: String,
+}
+
+/// What came of writing a skill into a project.
+#[derive(Debug, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "status")]
+pub enum WrittenSkill {
+    /// The project has one by this name, which stays until asked to replace it.
+    Exists,
+    /// `alone` when the folder held no other skill, so it holds only what this person added.
+    #[serde(rename_all = "camelCase")]
+    Written { root: PathBuf, alone: bool },
+}
+
+/// The folder a document's project keeps its agents' files in: the nearest that already has
+/// skills, else the repository, else the document's own. None for the home folder, whose skills
+/// are the person's rather than a project's.
+fn project_folder(dir: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    let is_project = |folder: &Path| {
+        dir.is_absolute() && folder.parent().is_some() && home.is_none_or(|home| folder != home)
+    };
+    for folder in dir.ancestors().take_while(|folder| is_project(folder)) {
+        if folder.join(".agents/skills").is_dir() || folder.join(".git").exists() {
+            return Some(folder.to_path_buf());
+        }
+    }
+    is_project(dir).then(|| dir.to_path_buf())
+}
+
+fn is_plain_path(path: &str) -> bool {
+    !path.is_empty()
+        && Path::new(path).components().all(|part| {
+            matches!(part, Component::Normal(name) if name.to_str().is_some_and(is_listed_name))
+        })
+}
+
+/// Writes the skill whole before it takes the place of one by the same name.
+fn write_skill_folder(
+    root: &Path,
+    name: &str,
+    skill_file: &str,
+    files: &[NewSkillFile],
+) -> std::io::Result<()> {
+    let partial = root.join(format!(".{name}.partial"));
+    let old = root.join(format!(".{name}.old"));
+    let target = root.join(name);
+    for left in [&partial, &old] {
+        if left.exists() {
+            fs::remove_dir_all(left)?;
+        }
+    }
+    fs::create_dir_all(&partial)?;
+    fs::write(partial.join(SKILL_FILE), skill_file)?;
+    for file in files {
+        let path = partial.join(&file.path);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, &file.content)?;
+    }
+    if target.exists() {
+        fs::rename(&target, &old)?;
+    }
+    fs::rename(&partial, &target)?;
+    if old.exists() {
+        fs::remove_dir_all(&old)?;
+    }
+    Ok(())
+}
+
+pub fn write_skill(
+    dir: &Path,
+    home: Option<&Path>,
+    name: &str,
+    skill_file: &str,
+    files: &[NewSkillFile],
+    replace: bool,
+) -> Result<WrittenSkill, SkillError> {
+    let plain_name = name.len() <= 64
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !plain_name || name.is_empty() {
+        return Err(SkillError::NotInSkill(name.to_owned()));
+    }
+    if files.len() > MAX_LISTED_FILES {
+        return Err(SkillError::TooLarge(MAX_FILE_BYTES));
+    }
+    if let Some(file) = files.iter().find(|file| !is_plain_path(&file.path)) {
+        return Err(SkillError::NotInSkill(file.path.clone()));
+    }
+    let too_large = skill_file.len() as u64 > MAX_SKILL_FILE_BYTES
+        || files.iter().any(|file| file.content.len() as u64 > MAX_FILE_BYTES);
+    if too_large {
+        return Err(SkillError::TooLarge(MAX_SKILL_FILE_BYTES));
+    }
+    let project = project_folder(dir, home).ok_or(SkillError::NoProject)?;
+    let root = project.join(".agents").join("skills");
+    fs::create_dir_all(&root).map_err(|_| SkillError::Writing)?;
+    // Claude Code reads only its own folder, so a project that has one gets the skill there too.
+    let claude = project.join(".claude").join("skills");
+    let roots: Vec<PathBuf> = [Some(root.clone()), claude.is_dir().then_some(claude)]
+        .into_iter()
+        .flatten()
+        .collect();
+    let real_project = project.canonicalize().map_err(|_| SkillError::Writing)?;
+    for folder in &roots {
+        // A link could lead the skill out of the project.
+        let inside = inside_skill(&real_project, folder).is_some()
+            && !folder.join(name).is_symlink();
+        if !inside {
+            return Err(SkillError::Writing);
+        }
+    }
+    if !replace && roots.iter().any(|folder| folder.join(name).exists()) {
+        return Ok(WrittenSkill::Exists);
+    }
+    let alone = read_skill_folders(&root).iter().all(|skill| skill.name == name);
+    for folder in &roots {
+        write_skill_folder(folder, name, skill_file, files).map_err(|_| SkillError::Writing)?;
+    }
+    Ok(WrittenSkill::Written { root, alone })
+}
+
+/// Saves a skill into the project of an open document, for everyone who shares the project.
+#[tauri::command]
+pub async fn write_project_skill<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    webview: tauri::Webview<R>,
+    document: PathBuf,
+    name: String,
+    skill_file: String,
+    files: Vec<NewSkillFile>,
+    replace: bool,
+) -> Result<WrittenSkill, String> {
+    crate::files::grants::from_editor(webview.label())?;
+    crate::files::grants::granted(&app, &document)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = document.parent().ok_or(SkillError::NoProject)?;
+        let home = std::env::home_dir();
+        write_skill(dir, home.as_deref(), &name, &skill_file, &files, replace)
+    })
+    .await
+    .map_err(|_| SkillError::Writing.to_string())?
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -400,5 +553,37 @@ mod tests {
         let dir = root.0.join("grid");
         std::os::unix::fs::symlink(root.0.join("secret.txt"), dir.join("escape.md")).unwrap();
         assert!(read_skill_folder_file(&dir, "escape.md").is_err());
+    }
+
+    #[test]
+    fn writes_a_skill_into_the_repository_and_asks_before_replacing() {
+        let base = std::env::temp_dir().join(format!("forma-skill-{}", std::process::id()));
+        let designs = base.join("designs");
+        fs::create_dir_all(&designs).unwrap();
+        fs::create_dir_all(base.join(".git")).unwrap();
+        fs::create_dir_all(base.join(".claude/skills")).unwrap();
+        let file = |path: &str| NewSkillFile {
+            path: path.into(),
+            content: "text".into(),
+        };
+        let write = |text: &str, files: &[NewSkillFile], replace| {
+            write_skill(&designs, None, "brand", text, files, replace)
+        };
+        let root = base.join(".agents/skills");
+        let written = WrittenSkill::Written {
+            root: root.clone(),
+            alone: true,
+        };
+        assert_eq!(write("one", &[file("more/a.md")], false), Ok(written));
+        assert!(root.join("brand/more/a.md").is_file());
+        assert!(base.join(".claude/skills/brand/SKILL.md").is_file());
+        assert_eq!(write("two", &[], false), Ok(WrittenSkill::Exists));
+        assert!(write("two", &[], true).is_ok());
+        assert_eq!(fs::read_to_string(root.join("brand/SKILL.md")).unwrap(), "two");
+        assert!(!root.join("brand/more").exists());
+        assert!(write("bad", &[file("../out.md")], true).is_err());
+        assert!(write_skill(&designs, None, "../up", "bad", &[], true).is_err());
+        assert!(write_skill(&base, Some(&base), "brand", "bad", &[], true).is_err());
+        fs::remove_dir_all(&base).unwrap();
     }
 }

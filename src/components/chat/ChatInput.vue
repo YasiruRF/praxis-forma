@@ -20,6 +20,7 @@ import ChatAgentAccess from '@/components/chat/input/ChatAgentAccess.vue'
 import ChatAgentModelMenu from '@/components/chat/input/ChatAgentModelMenu.vue'
 import ChatAgentModeSelect from '@/components/chat/input/ChatAgentModeSelect.vue'
 import ChatPlanModeSelect from '@/components/chat/input/ChatPlanModeSelect.vue'
+import ChatSkillsMenu from '@/components/chat/input/ChatSkillsMenu.vue'
 import { useAttachmentDrafts } from '@/components/chat/input/useAttachments'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
@@ -221,6 +222,7 @@ const selectedProfileName = computed(
       >
         <icon-lucide-image-plus class="size-4" />
       </IconButton>
+      <ChatSkillsMenu />
     </template>
     <template #model>
       <div class="@container flex min-w-0 items-center gap-0.5">
