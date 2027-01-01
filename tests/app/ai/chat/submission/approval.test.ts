@@ -224,7 +224,12 @@ test('an edit undone while a call waits stays undone once the reply goes on', as
 
   // The reply's next edit drops the undone one from the history.
   await actions.answer('approval', true)
-  expect(turnEdits('reply')).toMatchObject({ count: 2, undone: 1, revertable: true })
+  expect(turnEdits('reply')).toMatchObject({
+    count: 2,
+    undone: 1,
+    revertable: true,
+    separable: false
+  })
   expect(undoOf(expectDefined(chat.messages.at(-1)))?.undone).toEqual(['before'])
   expect(revertTurn('reply')).toBe(true)
   expect(width(card.id)).toBe(100)

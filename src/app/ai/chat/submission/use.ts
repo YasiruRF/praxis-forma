@@ -21,7 +21,7 @@ import { prepareSubmittedImages } from '@/app/ai/chat/submission/images'
 import { chatToResend } from '@/app/ai/chat/submission/resend'
 import { sendText } from '@/app/ai/chat/submission/text'
 import type { ChatInstance, ChatSubmission } from '@/app/ai/chat/submission/types'
-import { restoreTurn, revertTurn } from '@/app/ai/reply/turns'
+import { restoreTurn, revertTurn, revertTurnAnywhere } from '@/app/ai/reply/turns'
 import { useUndoRecords } from '@/app/ai/reply/undo'
 import { invokedSkill } from '@/app/ai/skills/invoke'
 import type { EditorStore } from '@/app/editor/active-store'
@@ -45,10 +45,11 @@ export function useChatSubmission(options: SubmissionOptions) {
   const { withTurn, continueTurn } = undone
 
   /** Undoes (`revertTurn`) or redoes (`restoreTurn`) a reply's edits; the history marks them. */
-  const turnAction = (act: (messageId: string) => boolean) => async (messageId: string) => {
-    if (!readyChat() || !act(messageId)) return
-    await options.flush?.().catch(() => undefined)
-  }
+  const turnAction =
+    (act: (messageId: string) => boolean | Promise<boolean>) => async (messageId: string) => {
+      if (!readyChat() || !(await act(messageId))) return
+      await options.flush?.().catch(() => undefined)
+    }
 
   /**
    * Shows the message at once and sends it once its images are prepared. A failure before it
@@ -252,7 +253,7 @@ export function useChatSubmission(options: SubmissionOptions) {
     resend,
     answer: toolCalls.answer,
     answering: toolCalls.answering,
-    revert: turnAction(revertTurn),
+    revert: turnAction(revertTurnAnywhere),
     restore: turnAction(restoreTurn)
   }
 }

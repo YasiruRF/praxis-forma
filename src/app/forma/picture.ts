@@ -1,8 +1,9 @@
-import { computeAbsoluteBounds } from '@open-pencil/scene-graph/geometry'
+import type { HistoryGroup } from '@praxis/forma'
+
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { computeAbsoluteBounds } from '@open-pencil/scene-graph/geometry'
 
-import type { HistoryGroup } from '@/app/forma/groups'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /** The layer directly on a page that holds `id`, which a picture of a change shows whole. */
@@ -31,7 +32,9 @@ export function groupPictures(store: EditorStore, group: HistoryGroup) {
       const found = topLayer(graph, id)
       const node = found && graph.getNode(found.layer)
       if (!found || !node) continue
-      const { width, height } = computeAbsoluteBounds([node], (item) => graph.getAbsolutePosition(item))
+      const { width, height } = computeAbsoluteBounds([node], (item) =>
+        graph.getAbsolutePosition(item)
+      )
       const scale = Math.min(2, 260 / Math.max(width, height, 1))
       const bytes = renderNodesToImage(renderer.ck, renderer, graph, found.page, [found.layer], {
         format: 'PNG',

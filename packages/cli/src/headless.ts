@@ -9,6 +9,7 @@ import {
   populateAllFigPages,
   populateFigPage
 } from '@open-pencil/core/io/formats/fig'
+import { FORMA_EXTENSION, writeFormaText } from '@open-pencil/core/io/formats/forma'
 import { headlessHTMLReader } from '@open-pencil/core/io/formats/html/reader'
 import { measureDocumentText, measureTextHeadlessly } from '@open-pencil/core/io/formats/raster'
 import { computeAllLayouts, sizeAutoResizingText } from '@open-pencil/core/layout'
@@ -91,8 +92,10 @@ export const documentWriteOptions = {
   output: { type: 'string', alias: 'o', description: 'Write to a different file', required: false }
 } as const
 
+const isFormaPath = (path: string) => path.toLowerCase().endsWith(`.${FORMA_EXTENSION}`)
+
 /**
- * Save a headless document as `.fig`, with the thumbnail `export --format fig` renders. A command
+ * Save a headless document: as `.forma` under that name, and otherwise as `.fig`, with the thumbnail `export --format fig` renders. A command
  * that can save over the file it loaded saves through `editDocumentFile` instead.
  */
 export async function writeFigDocument(
@@ -100,6 +103,11 @@ export async function writeFigDocument(
   filePath: string,
   beforeReplace?: () => Promise<void>
 ): Promise<void> {
+  if (isFormaPath(filePath)) {
+    const bytes = new TextEncoder().encode(writeFormaText(graph))
+    await writeFileAtomic(filePath, bytes, { symlink: 'follow', beforeReplace })
+    return
+  }
   // The thumbnail draws the Cover page, which a script run on one page may not have loaded.
   const cover = figThumbnailPageId(graph.getPages())
   if (cover) await loadDocumentPage(graph, cover)

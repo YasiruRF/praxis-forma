@@ -176,7 +176,8 @@
     "generate:icons": "bun tools/generate/brand/src/cli.ts generate",
     "check:icons": "bun tools/generate/brand/src/cli.ts check",
     "generate:tauri-menu": "bun tools/generate/tauri-menu/src/generate.ts",
-    "check:tools": "bun tools/checks/test-types/src/index.ts tools"
+    "check:tools": "bun tools/checks/test-types/src/index.ts tools",
+    "forma": "bun packages/cli/src/forma.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.114",
@@ -404,5 +405,8 @@
   "packageManager": "bun@1.5.0",
   "patchedDependencies": {
     "unifont@1.0.3": "patches/unifont@1.0.3.patch"
+  },
+  "bin": {
+    "forma": "./packages/cli/src/forma.ts"
   }
 }

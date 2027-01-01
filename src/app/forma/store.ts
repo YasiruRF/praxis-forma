@@ -1,8 +1,3 @@
-import { invoke } from '@tauri-apps/api/core'
-import type { DBSchema } from 'idb'
-
-import { randomHex } from '@open-pencil/std/random'
-
 import {
   parseTransactions,
   serializeTransactions,
@@ -10,6 +5,10 @@ import {
   type FlatDocument,
   type Transaction
 } from '@praxis/forma'
+import { invoke } from '@tauri-apps/api/core'
+import type { DBSchema } from 'idb'
+
+import { randomHex } from '@open-pencil/std/random'
 
 import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
 import { isTauri } from '@/app/tauri/env'
@@ -18,6 +17,8 @@ import { isTauri } from '@/app/tauri/env'
 export interface SavedState {
   flat: FlatDocument
   seen: ReadonlySet<string>
+  /** Clashes the person had not decided yet, as the session keeps them. */
+  conflicts?: readonly unknown[]
 }
 
 export interface KeptHistory {
@@ -49,15 +50,19 @@ function deviceId(): string {
   }
 }
 
-function writeSaved({ flat, seen }: SavedState): string {
-  return JSON.stringify({ seen: [...seen], flat: [...flat] })
+function writeSaved({ flat, seen, conflicts = [] }: SavedState): string {
+  return JSON.stringify({ conflicts, seen: [...seen], flat: [...flat] })
 }
 
 function readSaved(text: string | null | undefined): SavedState | null {
   if (!text) return null
   try {
-    const { flat, seen } = JSON.parse(text) as { flat: [string, Entity][]; seen: string[] }
-    return { flat: new Map(flat), seen: new Set(seen) }
+    const { flat, seen, conflicts } = JSON.parse(text) as {
+      flat: [string, Entity][]
+      seen: string[]
+      conflicts?: unknown[]
+    }
+    return { flat: new Map(flat), seen: new Set(seen), conflicts }
   } catch {
     // Only a cache: without it, the file is taken as the history left it.
     return null

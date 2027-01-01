@@ -1,4 +1,4 @@
-import type { ActorKind, Transaction } from '@praxis/forma'
+import type { ActorKind, Transaction } from './types'
 
 /** One line of the history: a request to an agent, a run of a person's edits, or one event. */
 export interface HistoryGroup {

@@ -18,6 +18,13 @@ bun scripts/forma-setup.ts
 bun run dev   # http://localhost:1420
 ```
 
+## Use it with Git and agents
+
+```sh
+bun link                       # once, here: adds the `forma` command
+cd your-project && forma init  # Git merges designs, and agents learn the format
+```
+
 [STATUS.md](STATUS.md) says what is finished and what is not. [SPEC.md](SPEC.md) is the plan and [research.md](research.md) the reasons for it.
 
 ## Built on OpenPencil

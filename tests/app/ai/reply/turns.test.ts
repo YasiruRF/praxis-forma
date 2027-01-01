@@ -6,7 +6,7 @@ import { ref, shallowRef } from 'vue'
 import { UNDONE_CALLS_CONTEXT_MARKER } from '@/app/ai/chat/context'
 import { undoOf } from '@/app/ai/chat/metadata'
 import type { ChatInstance } from '@/app/ai/chat/submission/types'
-import { revertTurn, turnEdits, undoToReport } from '@/app/ai/reply/turns'
+import { revertTurn, revertTurnAnywhere, turnEdits, undoToReport } from '@/app/ai/reply/turns'
 import { createAITools, endRun, startRun } from '@/app/ai/tools'
 
 import { toolCall as call, useTurnTestEditor } from '#tests/helpers/ai/turns'
@@ -88,11 +88,23 @@ test('reverts a turn while its edits are the newest on the undo stack', async ()
   const { card, actions } = setup()
   await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
   expect(width(card.id)).toBe(200)
-  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 0, revertable: true, restorable: false })
+  expect(turnEdits('reply-1')).toEqual({
+    count: 1,
+    undone: 0,
+    revertable: true,
+    separable: false,
+    restorable: false
+  })
 
   expect(revertTurn('reply-1')).toBe(true)
   expect(width(card.id)).toBe(100)
-  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 1, revertable: false, restorable: true })
+  expect(turnEdits('reply-1')).toEqual({
+    count: 1,
+    undone: 1,
+    revertable: false,
+    separable: false,
+    restorable: true
+  })
 })
 
 test('a turn stays revertable and restorable once its history is stored and loaded back', async () => {
@@ -101,11 +113,23 @@ test('a turn stays revertable and restorable once its history is stored and load
   // As a hibernated tab brings its history back: copies of the steps, not the steps themselves.
   editor.store.undo.load(structuredClone(editor.store.undo.stacks))
 
-  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 0, revertable: true, restorable: false })
+  expect(turnEdits('reply-1')).toEqual({
+    count: 1,
+    undone: 0,
+    revertable: true,
+    separable: false,
+    restorable: false
+  })
   expect(revertTurn('reply-1')).toBe(true)
   expect(width(card.id)).toBe(100)
   editor.store.undo.load(structuredClone(editor.store.undo.stacks))
-  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 1, revertable: false, restorable: true })
+  expect(turnEdits('reply-1')).toEqual({
+    count: 1,
+    undone: 1,
+    revertable: false,
+    separable: false,
+    restorable: true
+  })
 })
 
 test('a turn that ends with a view change, such as zoom to fit, stays revertable', async () => {
@@ -127,10 +151,26 @@ test('an edit made after the turn closes the revert, so it never undoes other wo
     count: 1,
     undone: 0,
     revertable: false,
+    separable: true,
     restorable: false
   })
   expect(revertTurn('reply-1')).toBe(false)
   expect(width(card.id)).toBe(200)
+})
+
+test('reverting under a later edit takes back the reply alone, and Undo brings it back', async () => {
+  const { card, actions } = setup()
+  await actions.submit({ modelText: 'Wider', displayText: 'Wider', images: [], nodes: [] })
+  editor.store.updateNodeWithUndo(card.id, { x: 77 }, 'Move')
+
+  expect(await revertTurnAnywhere('reply-1')).toBe(true)
+  expect(width(card.id)).toBe(100)
+  expect(editor.store.graph.getNode(card.id)?.x).toBe(77)
+  expect(turnEdits('reply-1')).toMatchObject({ undone: 1, separable: false })
+
+  editor.store.undoAction()
+  expect(width(card.id)).toBe(200)
+  expect(turnEdits('reply-1')?.undone).toBe(0)
 })
 
 test('regenerating undoes the last reply before asking again', async () => {
@@ -265,7 +305,13 @@ test('a reply with some edits undone marks only those, and can be restored or re
   editor.store.undoAction()
 
   expect(undone(chat, 'reply-1')).toEqual(['fade'])
-  expect(turnEdits('reply-1')).toEqual({ count: 2, undone: 1, revertable: true, restorable: true })
+  expect(turnEdits('reply-1')).toEqual({
+    count: 2,
+    undone: 1,
+    revertable: true,
+    separable: false,
+    restorable: true
+  })
   await actions.submit(send('Keep the width'))
   expect(lastRequest(chat)).toContain('- update_node (fade)')
   expect(lastRequest(chat)).not.toContain('(call-1)')
@@ -338,7 +384,13 @@ test('restoring a reverted reply redoes its edits and removes the marks', async 
 
   expect(width(card.id)).toBe(200)
   expect(undone(chat, 'reply-1')).toEqual([])
-  expect(turnEdits('reply-1')).toEqual({ count: 1, undone: 0, revertable: true, restorable: false })
+  expect(turnEdits('reply-1')).toEqual({
+    count: 1,
+    undone: 0,
+    revertable: true,
+    separable: false,
+    restorable: false
+  })
 })
 
 test('an edit made after an undo closes the restore, and the edit stays marked undone', async () => {

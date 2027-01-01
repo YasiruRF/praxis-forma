@@ -14,6 +14,8 @@ interface TurnRecord {
   calls: readonly RunUndoCall[]
   /** The calls whose edit is undone, as the undo history last showed them. */
   undone: ReadonlySet<string>
+  /** Calls taken back from under later edits, each with the step that did it. */
+  separate?: ReadonlyMap<string, string>
 }
 
 /** Keyed by the assistant message the turn produced. The undo stack lives as long as the session. */
@@ -42,10 +44,13 @@ function historyVersion(store: EditorStore): number {
  * The calls whose edit is undone now. An edit that left the history keeps what it was last:
  * undone and then dropped by a later edit stays undone, applied and trimmed stays applied.
  */
-function undoneNow({ store, calls, undone }: TurnRecord): Set<string> {
+function undoneNow({ store, calls, undone, separate }: TurnRecord): Set<string> {
   return new Set(
     calls
       .filter(({ stepId, toolCallId }) => {
+        // Taken back from under later edits, by a step of its own, which Undo can take back too.
+        const by = separate?.get(toolCallId)
+        if (by && store.undo.stateOf(by) !== 'undone') return true
         const state = store.undo.stateOf(stepId)
         return state === 'undone' || (state === null && undone.has(toolCallId))
       })
@@ -125,6 +130,8 @@ export interface TurnEdits {
   undone: number
   /** Whether the edits still applied are the newest on the undo stack, so undoing them touches nothing else. */
   revertable: boolean
+  /** Whether the edits can be taken back from under later ones, which stay. */
+  separable: boolean
   /** Whether Redo would bring back exactly the undone edits next. */
   restorable: boolean
 }
@@ -142,14 +149,17 @@ export function turnEdits(messageId: string): TurnEdits | null {
   historyVersion(turn.store)
   const { undone, applied } = split(turn)
   const { undo } = turn.store
+  const revertable =
+    applied.length > 0 &&
+    applied.every(({ stepId }, index) => undo.peekUndo(applied.length - 1 - index)?.id === stepId)
   return {
     count: turn.calls.length,
     undone: undone.length,
-    revertable:
+    revertable,
+    separable:
+      !revertable &&
       applied.length > 0 &&
-      applied.every(
-        ({ stepId }, index) => undo.peekUndo(applied.length - 1 - index)?.id === stepId
-      ),
+      turn.store.forma.recordsSteps(applied.map(({ stepId }) => stepId)),
     restorable:
       undone.length > 0 && undone.every(({ stepId }, index) => undo.peekRedo(index)?.id === stepId)
   }
@@ -161,6 +171,24 @@ export function revertTurn(messageId: string): boolean {
   if (!turn || !turnEdits(messageId)?.revertable) return false
   // Each step undoes one of the turn's entries, newest first; the history change marks them.
   for (const _call of split(turn).applied) turn.store.undoAction()
+  return true
+}
+
+/**
+ * Takes back the turn's edits, also from under later ones: what was changed after them stays as
+ * it is now. Resolves to false when nothing could be taken back.
+ */
+export async function revertTurnAnywhere(messageId: string): Promise<boolean> {
+  if (revertTurn(messageId)) return true
+  const turn = turns.get(messageId)
+  if (!turn || !turnEdits(messageId)?.separable) return false
+  const { applied } = split(turn)
+  const by = await turn.store.forma.undoSteps(applied.map(({ stepId }) => stepId))
+  if (!by) return false
+  const separate = new Map(turn.separate)
+  for (const { toolCallId } of applied) separate.set(toolCallId, by)
+  turns.set(messageId, { ...turn, separate })
+  noticeUndoneCalls(turn.store)
   return true
 }
 

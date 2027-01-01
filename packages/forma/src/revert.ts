@@ -2,7 +2,14 @@ import { isEqual } from 'es-toolkit'
 
 import { applyChanges, unitOf } from './diff'
 import { holderKey } from './flat'
-import { PLACE, WHOLE, type Change, type Entity, type FlatDocument, type Transaction } from './types'
+import {
+  PLACE,
+  WHOLE,
+  type Change,
+  type Entity,
+  type FlatDocument,
+  type Transaction
+} from './types'
 
 export interface KeptChange {
   e: string
@@ -67,7 +74,8 @@ export function planRevert(
         }
       } else {
         touchedLater.set(change.e, id)
-        const place = change.f === PLACE ? change.to : (change.to as Entity | null | undefined)?.[PLACE]
+        const place =
+          change.f === PLACE ? change.to : (change.to as Entity | null | undefined)?.[PLACE]
         if (place) {
           const holder = holderKey(current, { [PLACE]: place })
           if (holder) touchedLater.set(holder, id)
@@ -84,9 +92,10 @@ export function planRevert(
 
   // Layers removed by a target come back, parents first.
   const restoring = [...removed.values()].filter((change) => !current.has(change.e))
-  const holderOf = (place: Change['to']) => holderKey(current, place ? { [PLACE]: place } : undefined)
+  const holderOf = (place: Change['to']) =>
+    holderKey(current, place ? { [PLACE]: place } : undefined)
   const available = new Set(current.keys())
-  for (let left = restoring; left.length > 0; ) {
+  for (let left = restoring; left.length > 0;) {
     const ready = left.filter(({ from }) => {
       const holder = holderOf((from as Entity)[PLACE])
       return holder === null || available.has(holder)
@@ -96,7 +105,9 @@ export function planRevert(
     for (const { e, from } of batch) {
       let entity = from as Record<string, Change['to']>
       if (ready.length === 0) {
-        const page = [...current].find(([key, value]) => key.startsWith('n:') && value.type === 'CANVAS')
+        const page = [...current].find(
+          ([key, value]) => key.startsWith('n:') && value.type === 'CANVAS'
+        )
         if (page) entity = { ...entity, [PLACE]: [page[0].slice(2), '~'] } as typeof entity
       }
       available.add(e)
@@ -139,10 +150,13 @@ export function planRevert(
   }
   // A layer that stays keeps what holds it.
   const staying = new Set(kept.filter((item) => item.unit === WHOLE).map((item) => item.e))
-  const removing = new Set(changes.filter((c) => c.f === WHOLE && c.to === undefined).map((c) => c.e))
+  const removing = new Set(
+    changes.filter((c) => c.f === WHOLE && c.to === undefined).map((c) => c.e)
+  )
   for (const e of [...staying]) {
-    for (let holder = holderKey(current, current.get(e)); holder; ) {
-      if (removing.delete(holder)) kept.push({ e: holder, unit: WHOLE, by: touchedLater.get(e) ?? '' })
+    for (let holder = holderKey(current, current.get(e)); holder;) {
+      if (removing.delete(holder))
+        kept.push({ e: holder, unit: WHOLE, by: touchedLater.get(e) ?? '' })
       holder = holderKey(current, current.get(holder))
     }
   }
@@ -152,18 +166,41 @@ export function planRevert(
   }
 }
 
-/** The document before every transaction after `index`, by undoing them from the newest back. */
+/**
+ * A document that holds `known`, with every one of `wanted` made in its place in time instead.
+ * Two computers' edits interleave, and each says what it replaced on its own computer only, so a
+ * version is found by starting over and making the edits again: the last one to write a property
+ * wins, whoever made it.
+ */
+export function replay(
+  document: FlatDocument,
+  known: readonly Transaction[],
+  wanted: readonly Transaction[]
+): FlatDocument {
+  const back = known
+    .toReversed()
+    .flatMap(({ changes }) =>
+      changes.toReversed().map(({ e, f, from }): Change => ({ e, f, to: from }))
+    )
+  const start = applyChanges(document, back)
+  const result = new Map(
+    applyChanges(
+      start,
+      wanted.flatMap(({ changes }) => changes)
+    )
+  )
+  // An edit to a layer removed by then, on another computer, has nothing to change.
+  for (const [key, entity] of result) {
+    if (key.startsWith('n:') && entity.type === undefined) result.delete(key)
+  }
+  return result
+}
+
+/** The document as it was right after the transaction at `index`. */
 export function documentAt(
   history: readonly Transaction[],
   index: number,
   current: FlatDocument
 ): FlatDocument {
-  let document = current
-  for (let at = history.length - 1; at > index; at--) {
-    document = applyChanges(
-      document,
-      history[at].changes.toReversed().map(({ e, f, from }) => ({ e, f, to: from }))
-    )
-  }
-  return document
+  return replay(current, history, history.slice(0, index + 1))
 }

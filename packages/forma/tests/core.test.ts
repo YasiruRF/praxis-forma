@@ -42,7 +42,12 @@ function sample() {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   for (let f = 0; f < 3; f++) {
-    const frame = graph.createNode('FRAME', page.id, { name: `Frame ${f}`, x: f * 500, width: 400, height: 600 })
+    const frame = graph.createNode('FRAME', page.id, {
+      name: `Frame ${f}`,
+      x: f * 500,
+      width: 400,
+      height: 600
+    })
     for (let n = 0; n < 5; n++) {
       graph.createNode(n % 2 ? 'TEXT' : 'RECTANGLE', frame.id, {
         name: `Layer ${f}.${n}`,
@@ -56,17 +61,22 @@ function sample() {
   return graph
 }
 
-const plain = (flat: FlatDocument) => Object.fromEntries([...flat].sort(([a], [b]) => (a < b ? -1 : 1)))
+const plain = (flat: FlatDocument) =>
+  Object.fromEntries([...flat].sort(([a], [b]) => (a < b ? -1 : 1)))
 
 /** One random edit to a live graph, as a person or an agent would make. */
 function randomEdit(graph: SceneGraph, random: Random) {
   const page = graph.getPages()[0]
-  const layers = [...graph.nodes.values()].filter((n) => n.type !== 'CANVAS' && n.id !== graph.rootId)
+  const layers = [...graph.nodes.values()].filter(
+    (n) => n.type !== 'CANVAS' && n.id !== graph.rootId
+  )
   const node = layers[random.int(layers.length)]
   const frames = layers.filter((n) => n.type === 'FRAME')
   const action = random.int(9)
   if (!node || action === 0) {
-    graph.createNode('RECTANGLE', (frames[random.int(frames.length)] ?? page).id, { name: `New ${random.int(1e6)}` })
+    graph.createNode('RECTANGLE', (frames[random.int(frames.length)] ?? page).id, {
+      name: `New ${random.int(1e6)}`
+    })
   } else if (action === 1 && layers.length > 6) graph.deleteNode(node.id)
   else if (action === 2) {
     const parent = frames[random.int(frames.length)] ?? page
@@ -88,12 +98,13 @@ function sound(flat: FlatDocument) {
   for (const [key, entity] of flat) {
     if (!key.startsWith('n:')) continue
     const seen = new Set<string>()
-    for (let at = key; ; ) {
+    for (let at = key; ;) {
       if (seen.has(at)) throw new Error(`${key} is inside itself`)
       seen.add(at)
       const parent = String((flat.get(at)?.$place as string[])[0])
       if (parent === root) break
-      if (!flat.has(`n:${parent}`)) throw new Error(`${key} lost its parent ${parent} (${JSON.stringify(entity)})`)
+      if (!flat.has(`n:${parent}`))
+        throw new Error(`${key} lost its parent ${parent} (${JSON.stringify(entity)})`)
       at = `n:${parent}`
     }
   }
@@ -218,8 +229,11 @@ describe('merge', () => {
       for (const change of diffDocuments(base, theirs)) {
         if (inConflict.has(change.e) || !merged.has(change.e) || change.f === '*') continue
         if (ours.has(change.e) && base.has(change.e)) {
-          const same = JSON.stringify(merged.get(change.e)?.[change.f]) === JSON.stringify(change.to)
-          const mineToo = JSON.stringify(ours.get(change.e)?.[change.f]) !== JSON.stringify(base.get(change.e)?.[change.f])
+          const same =
+            JSON.stringify(merged.get(change.e)?.[change.f]) === JSON.stringify(change.to)
+          const mineToo =
+            JSON.stringify(ours.get(change.e)?.[change.f]) !==
+            JSON.stringify(base.get(change.e)?.[change.f])
           expect(same || mineToo).toBe(true)
         }
       }
@@ -286,7 +300,8 @@ describe('taking one task back', () => {
       const after = applyChanges(history.current, changes)
       sound(after)
       const last = new Map<string, string>()
-      for (const { id, changes: made } of history.all) for (const { e, f } of made) last.set(`${e}\n${f}`, id)
+      for (const { id, changes: made } of history.all)
+        for (const { e, f } of made) last.set(`${e}\n${f}`, id)
       for (const [key, id] of last) {
         if (ids.has(id)) continue
         const [e, f] = key.split('\n')
@@ -300,9 +315,15 @@ describe('taking one task back', () => {
     const base = flattenGraph(sample())
     const key = [...base].find(([, entity]) => entity.type === 'TEXT')?.[0] ?? ''
     const history = await FormaHistory.open(base, memoryStore())
-    const agent = applyChanges(base, [{ e: key, f: 'text', to: 'AI words' }, { e: key, f: 'fontSize', to: 40 }])
+    const agent = applyChanges(base, [
+      { e: key, f: 'text', to: 'AI words' },
+      { e: key, f: 'fontSize', to: 40 }
+    ])
     history.record(agent, { actor: { kind: 'agent' }, label: 'AI', task: 't' })
-    history.record(applyChanges(agent, [{ e: key, f: 'fontSize', to: 48 }]), { actor: { kind: 'person' }, label: 'Font size' })
+    history.record(applyChanges(agent, [{ e: key, f: 'fontSize', to: 48 }]), {
+      actor: { kind: 'person' },
+      label: 'Font size'
+    })
     const plan = planRevert(history.all, history.taskOf(history.all[0].id), history.current)
     const after = applyChanges(history.current, plan.changes)
     expect(after.get(key)?.text).toBe(base.get(key)?.text as never)
@@ -320,7 +341,12 @@ describe('taking one task back', () => {
       actor: { kind: 'person' },
       label: 'Size'
     })
-    history.record(agent, { actor: { kind: 'person' }, label: 'Undo', reverts: edit?.id, exact: true })
+    history.record(agent, {
+      actor: { kind: 'person' },
+      label: 'Undo',
+      reverts: edit?.id,
+      exact: true
+    })
     expect(history.planRevert(new Set([made?.id ?? ''])).changes).toHaveLength(1)
   })
 
@@ -332,7 +358,10 @@ describe('taking one task back', () => {
     const random = seeded(9)
     for (let i = 0; i < 20; i++) {
       randomEdit(graph, random)
-      const made = history.record(flattenGraph(graph, history.current), { actor: { kind: 'person' }, label: `${i}` })
+      const made = history.record(flattenGraph(graph, history.current), {
+        actor: { kind: 'person' },
+        label: `${i}`
+      })
       if (made) versions.push([made.id, JSON.stringify(plain(history.current))])
     }
     await history.flush()
@@ -370,7 +399,14 @@ describe('locks', () => {
   test('protecting colour refuses colour and nothing else', () => {
     const base = flattenGraph(sample())
     const [key] = [...base].find(([, entity]) => entity.type === 'TEXT') ?? ['']
-    const result = checkLocks(base, [{ e: key, f: 'fills', to: [] }, { e: key, f: 'fontSize', to: 9 }], ['colour'])
+    const result = checkLocks(
+      base,
+      [
+        { e: key, f: 'fills', to: [] },
+        { e: key, f: 'fontSize', to: 9 }
+      ],
+      ['colour']
+    )
     expect(result.allowed.map(({ f }) => f)).toEqual(['fontSize'])
   })
 })
@@ -392,4 +428,26 @@ test('an edit made to the file text merges with unsaved work from a one-layer do
   expect(result.conflicts).toEqual([])
   expect(result.changes.map(({ f }) => f)).toEqual(['name'])
   expect(result.merged.get(`n:${layer.id}`)).toMatchObject({ name: 'Outside', x: 99 })
+})
+
+test('a version is what was there then, though two computers’ edits interleave', async () => {
+  const base = flattenGraph(sample())
+  const e = [...base].find(([, entity]) => entity.type === 'TEXT')?.[0] ?? ''
+  const size = (id: string, from: number, to: number) => ({
+    id,
+    at: '',
+    actor: { kind: 'person' as const },
+    label: id,
+    changes: [{ e, f: 'fontSize', from, to }]
+  })
+  const start = applyChanges(base, [{ e, f: 'fontSize', to: 10 }])
+  // Both started from 10: one wrote 20, then the other 30, and 30 was kept when they met.
+  const history = new FormaHistory(applyChanges(start, [{ e, f: 'fontSize', to: 30 }]))
+  history.adopt(
+    [size('1', 10, 20), size('2', 10, 30), size('3', 30, 40)],
+    applyChanges(start, [{ e, f: 'fontSize', to: 40 }])
+  )
+  expect(history.versionAt('1')?.get(e)?.fontSize).toBe(20)
+  expect(history.versionAt('2')?.get(e)?.fontSize).toBe(30)
+  expect(history.versionAt('3')?.get(e)?.fontSize).toBe(40)
 })

@@ -1,12 +1,3 @@
-import { delay as wait } from 'es-toolkit'
-import { computed, ref, shallowRef } from 'vue'
-
-import type { Editor } from '@open-pencil/core'
-import { formaDocuments, writeFormaText } from '@open-pencil/core/io/formats/forma'
-import { hasReaderSession, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
-import type { SceneGraph } from '@open-pencil/scene-graph'
-import { randomHex } from '@open-pencil/std/random'
-
 import {
   applyChanges,
   applyToGraph,
@@ -22,6 +13,7 @@ import {
   mergeDocuments,
   parseForma,
   refreshFlat,
+  replay,
   unitOf,
   WHOLE,
   type Actor,
@@ -34,10 +26,23 @@ import {
   type RevertPlan,
   type Transaction
 } from '@praxis/forma'
+import { delay as wait } from 'es-toolkit'
+import { computed, ref, shallowRef } from 'vue'
+
+import type { Editor } from '@open-pencil/core'
+import { hasReaderSession, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
+import { formaDocuments, writeFormaText } from '@open-pencil/core/io/formats/forma'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { randomHex } from '@open-pencil/std/random'
 
 import { useCollabIdentity } from '@/app/collab/identity'
-import { historyPlace, type HistoryPlace, type KeptHistory, type SavedState } from '@/app/forma/store'
 import { ensureGraphFonts } from '@/app/editor/fonts'
+import {
+  historyPlace,
+  type HistoryPlace,
+  type KeptHistory,
+  type SavedState
+} from '@/app/forma/store'
 
 /** A difference the person decides: the merge kept theirs, and this is what it left out. */
 export interface OpenConflict {
@@ -125,7 +130,9 @@ export function createFormaSession(editor: Editor) {
   let stopHistory: () => void = () => undefined
 
   const person = (): Actor =>
-    identity.hasChosenName.value ? { kind: 'person', name: identity.name.value } : { kind: 'person' }
+    identity.hasChosenName.value
+      ? { kind: 'person', name: identity.name.value }
+      : { kind: 'person' }
 
   function start(graph: SceneGraph) {
     clearTimeout(settling)
@@ -152,14 +159,17 @@ export function createFormaSession(editor: Editor) {
     else formaDocuments.adopt(graph, flat)
     const made = new FormaHistory(from?.file ?? flat)
     if (from) {
-      const { transactions, saved: last } = from.kept
-      const fresh = last ? transactions.filter((item) => !last.seen.has(item.id)) : []
+      const { saved: last } = from.kept
+      const transactions = from.kept.transactions.toSorted((a, b) => (a.id < b.id ? -1 : 1))
+      const known = transactions.filter((item) => last?.seen.has(item.id))
       // What the file should say: what this computer saved, with what others recorded since.
-      const expected = last
-        ? applyChanges(last.flat, fresh.flatMap(({ changes }) => changes))
-        : from.file
+      const expected = last ? replay(last.flat, known, transactions) : from.file
       made.adopt(transactions, expected)
-      made.record(carryOrder(from.file, expected), { actor: { kind: 'outside' }, label: 'Outside edit' })
+      made.record(carryOrder(from.file, expected), {
+        actor: { kind: 'outside' },
+        label: 'Outside edit'
+      })
+      conflicts.value = [...((last?.conflicts ?? []) as OpenConflict[])]
       saved = { flat: made.current, seen: new Set(made.all.map((item) => item.id)) }
       made.record(flat, { actor: { kind: 'system' }, label: 'Layout' })
     }
@@ -340,7 +350,7 @@ export function createFormaSession(editor: Editor) {
       /** The file is written: keeps the history that led to it. */
       async written() {
         place = target
-        saved = { flat, seen }
+        saved = { flat, seen, conflicts: conflicts.value }
         try {
           await target.save(batch, saved)
         } catch (error) {
@@ -374,12 +384,19 @@ export function createFormaSession(editor: Editor) {
     if (editor.graph !== graph || history.value !== current) return null
     const fresh = (kept?.transactions ?? []).filter((item) => !recorded.has(item.id))
     const ours = current.current
-    const base = findStartingPoint(parsed.flat, [...current.recentVersions(60, saved ?? undefined)]) ?? ours
+    const base =
+      findStartingPoint(parsed.flat, [...current.recentVersions(60, saved ?? undefined)]) ?? ours
     const theirs = carryOrder(parsed.flat, base)
     const merge = mergeDocuments(base, ours, theirs)
     const explained =
       fresh.length > 0 &&
-      diffDocuments(applyChanges(base, fresh.flatMap(({ changes }) => changes)), theirs).length === 0
+      diffDocuments(
+        applyChanges(
+          base,
+          fresh.flatMap(({ changes }) => changes)
+        ),
+        theirs
+      ).length === 0
     // Someone's own recorded work passes the locks it was made under; an unexplained edit does not.
     const { allowed, rejected } = explained
       ? { allowed: merge.changes, rejected: [] }
@@ -461,6 +478,18 @@ export function createFormaSession(editor: Editor) {
     return plan
   }
 
+  /** Whether the history has each of these undo steps, so they can be taken back on their own. */
+  function recordsSteps(steps: readonly string[]): boolean {
+    return history.value !== null && steps.every((step) => entryOfStep.has(step))
+  }
+
+  /** Takes back undo steps from under later ones. Resolves to the step that did, if any. */
+  async function undoSteps(steps: readonly string[]): Promise<string | null> {
+    const ids = steps.flatMap((step) => entryOfStep.get(step) ?? [])
+    const plan = await undoEntries(new Set(ids), 'AI changes')
+    return plan.changes.length > 0 ? (editor.undo.peekUndo()?.id ?? null) : null
+  }
+
   async function restore(id: string, name: string) {
     settle()
     const current = history.value
@@ -534,6 +563,8 @@ export function createFormaSession(editor: Editor) {
     dismissConflict,
     planUndo,
     undoEntries,
+    recordsSteps,
+    undoSteps,
     restore,
     versionGraph,
     describe,

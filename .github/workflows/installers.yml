@@ -1,0 +1,55 @@
+name: Installers
+
+# Run it from the Actions tab, or push a tag such as v0.1.0. The installers are under the run's Artifacts.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, bundles: nsis }
+          - { name: macOS, os: macos-latest, bundles: dmg }
+          - { name: Linux, os: ubuntu-22.04, bundles: 'deb,appimage' }
+    env:
+      FORMA_PREBUILT_WASM: '1'
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev libdbus-1-dev patchelf
+      - name: Install packages
+        run: bun install --frozen-lockfile
+      - name: Build packages
+        run: bun scripts/forma-setup.ts
+      - name: Build the installer
+        shell: bash
+        run: |
+          bun run generate:icons --target desktop
+          bun run generate:tauri-menu
+          bunx vite build
+          bunx tauri build --bundles ${{ matrix.bundles }} --config '{"build":{"beforeBuildCommand":""},"bundle":{"createUpdaterArtifacts":false}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Praxis-Forma-${{ matrix.name }}
+          path: |
+            target/release/bundle/**/*.exe
+            target/release/bundle/**/*.dmg
+            target/release/bundle/**/*.deb
+            target/release/bundle/**/*.AppImage
+          if-no-files-found: error

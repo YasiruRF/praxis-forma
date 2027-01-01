@@ -12,31 +12,33 @@ bun run dev   # http://localhost:1420
 
 ## Works, tried in Chrome
 
-- The editor, with `.forma` as the default format for new documents.
-- History panel (File > History): every edit, who made it, "Undo only this".
-- Another program changing the open `.forma` file: separate changes merge. On a clash yours stays and the panel asks.
+- The editor, with `.forma` as the default format for new documents. `.fig` still opens and saves.
+- History panel (File > History): every edit, who made it, "Undo only this", "Go back to here".
+- Another program changing the open `.forma` file: separate changes merge. On a clash yours stays and the panel asks, also after the file is closed and opened again.
 - Locks: agent tools cannot recolour or delete a locked layer, and partial locks allow only what they say. Agents get the reason.
-- Undoing a whole AI request while keeping what was done after it.
+- Undoing a whole AI request while keeping what was done after it, from the history panel or the chat.
 - Print (File > Export for Print): bleed, crop marks, CMYK by FOGRA39, FOGRA47 or the printer's own profile, and a check for common mistakes. The PDF is tested, but no print shop has proofed one.
-- Named Praxis Forma; no donation prompts; Cloud is off unless `VITE_OPENPENCIL_CLOUD=on`.
+
+## Works, tried on Linux
+
+- The desktop app, as a debug build: opens a `.forma` file it is started with, merges outside changes, and keeps history in a `.forma` folder beside the file.
+- The `forma` command: `new`, `check`, `log`, `diff`, `undo`, `restore`, `checkpoint`, `print`, `merge` and `init`. Run it with `bun run forma`, or `bun link` in this folder once to have `forma` everywhere.
+- `forma init` in a project folder sets up Git merging by layer and gives agents the `praxis-forma` skill. Each person runs it once in their own copy.
 
 ## Written, not tried
 
-- "Go back to here", named versions, and `.fig` opening and saving since the format change.
-- A custom printer profile in the dialog.
-- Desktop: history in a `.forma` folder beside the file (`desktop/src/files/forma.rs`). The Rust code has never been compiled.
+- `.github/workflows/installers.yml`, which builds Windows, macOS and Linux installers. Nobody has run the Windows or macOS app.
+- A custom printer profile in the print dialog.
+- Agents using the design skill on real briefs.
 
 ## Not started
 
-- Command line for `.forma` (log, diff, revert) and the Git merge driver.
-- Design skills and templates. Paper sizes are in the frame presets.
-- Desktop installers, and a signing key for updates. Until then, no update can install.
-- "Revert changes" in the AI chat still only works while the reply is the newest edit; use the History panel.
+- Ready-made templates. Any `.forma` file works as one: `forma new NAME.forma --from TEMPLATE.forma`.
+- Code signing, so Windows and macOS will warn about an unknown publisher, and a signing key for updates, so no update can install.
 
 ## Known limits
 
 - History is only for `.forma` files. In the browser it lives in that browser, not beside the file.
-- A clash not yet decided is lost if the document is closed.
 - Pictures are stored inside the `.forma` file, which makes it large.
 - New Forma text is in English only.
 - The logo is still OpenPencil's. Replace it before sharing the app outside the team.
@@ -45,7 +47,7 @@ bun run dev   # http://localhost:1420
 
 ## Tests
 
-`FORMA_PREBUILT_WASM=1 bun run test:unit:quick`. Where Rust and font downloads are missing, 416 tests fail in untouched OpenPencil too; compare against that before blaming a change. The browser tests, lint and the full `bun run check` have not been run.
+`FORMA_PREBUILT_WASM=1 bun run test:unit:quick`. Where Rust and font downloads are missing, 416 tests fail in untouched OpenPencil too; compare against that before blaming a change. The browser tests and the full `bun run check` have not been run.
 
 ## Differs from SPEC.md
 

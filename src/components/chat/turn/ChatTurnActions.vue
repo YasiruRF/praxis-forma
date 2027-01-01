@@ -40,6 +40,8 @@ const ai = useMessages('ai')
 
 const turn = computed(() => turnEdits(messageId))
 const revertable = computed(() => turn.value?.revertable === true)
+/** Also from under later edits, which stay; starting over still needs them newest. */
+const canRevert = computed(() => revertable.value || turn.value?.separable === true)
 const restorable = computed(() => turn.value?.restorable === true)
 const partlyUndone = computed(() => undone > 0 && undone < edits)
 const ui = chatReplyTheme()
@@ -51,7 +53,7 @@ const inlineUsage = computed(() =>
 
 <template>
   <div
-    v-if="stopped || partlyUndone || revertable || reverted || canRegenerate || inlineUsage"
+    v-if="stopped || partlyUndone || canRevert || reverted || canRegenerate || inlineUsage"
     class="flex flex-wrap items-center gap-1"
     data-slot="chat-turn-actions"
   >
@@ -91,7 +93,7 @@ const inlineUsage = computed(() =>
       {{ ai.restoreTurn }}
     </AppButton>
     <AppButton
-      v-if="revertable"
+      v-if="canRevert"
       size="xs"
       variant="ghost"
       data-test-id="chat-revert-turn"

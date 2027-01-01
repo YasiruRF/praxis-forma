@@ -1,13 +1,18 @@
 <script setup lang="ts">
+import {
+  describeChanges,
+  groupHistory,
+  unitWords,
+  type DescribedChange,
+  type HistoryGroup,
+  type RevertPlan
+} from '@praxis/forma'
 import { tv } from 'tailwind-variants'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import type { DescribedChange, RevertPlan } from '@praxis/forma'
-import { describeChanges, unitWords } from '@praxis/forma'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { groupHistory, type HistoryGroup } from '@/app/forma/groups'
 import { groupPictures } from '@/app/forma/picture'
 import { useDateFormat } from '@/app/i18n/date'
 import { toast } from '@/app/shell/ui'
@@ -91,8 +96,7 @@ async function run(action: () => Promise<unknown>) {
   }
 }
 
-const undo = (group: HistoryGroup) =>
-  run(() => store.forma.undoEntries(idsOf(group), group.title))
+const undo = (group: HistoryGroup) => run(() => store.forma.undoEntries(idsOf(group), group.title))
 const restore = (group: HistoryGroup) => run(() => store.forma.restore(group.id, group.title))
 
 function layerName(e: string) {
@@ -171,7 +175,11 @@ function saveName() {
       :class="ui.section()"
       @submit.prevent="saveName"
     >
-      <AppInput v-model="name" placeholder="Name, such as “Sent to print”" aria-label="Version name" />
+      <AppInput
+        v-model="name"
+        placeholder="Name, such as “Sent to print”"
+        aria-label="Version name"
+      />
       <div :class="ui.buttons()">
         <AppButton type="submit" color="primary" size="xs" :disabled="!name.trim()">
           Save version
@@ -194,7 +202,8 @@ function saveName() {
         <p :class="ui.sub()">Your version was kept in each case.</p>
         <div v-for="conflict in conflicts" :key="conflict.id" :class="ui.card()">
           <button type="button" :class="ui.change()" @click="show(conflict.e)">
-            {{ layerName(conflict.e) }}<template v-if="conflict.unit !== '*'">: {{ unitWords(conflict.unit) }}</template>
+            {{ layerName(conflict.e)
+            }}<template v-if="conflict.unit !== '*'">: {{ unitWords(conflict.unit) }}</template>
           </button>
           <p :class="ui.sub()">{{ conflictText[conflict.kind] }} {{ wanted(conflict) }}</p>
           <div :class="ui.buttons()">
@@ -243,9 +252,16 @@ function saveName() {
           <div v-if="pictures?.before || pictures?.after" :class="ui.pictures()">
             <figure v-for="side in ['before', 'after'] as const" :key="side">
               <div :class="ui.picture()">
-                <img v-if="pictures[side]" :src="pictures[side]" alt="" class="max-h-full max-w-full" />
+                <img
+                  v-if="pictures[side]"
+                  :src="pictures[side]"
+                  alt=""
+                  class="max-h-full max-w-full"
+                />
               </div>
-              <figcaption :class="ui.sub()">{{ side === 'before' ? 'Before' : 'After' }}</figcaption>
+              <figcaption :class="ui.sub()">
+                {{ side === 'before' ? 'Before' : 'After' }}
+              </figcaption>
             </figure>
           </div>
           <button
@@ -256,20 +272,28 @@ function saveName() {
             @click="show(change.e)"
           >
             {{ change.name }}: {{ change.what
-            }}<template v-if="change.to !== undefined"> {{ change.from }} → {{ change.to }}</template>
+            }}<template v-if="change.to !== undefined">
+              {{ change.from }} → {{ change.to }}</template
+            >
           </button>
           <p v-if="changes.length > CHANGES_SHOWN" :class="ui.sub()">
             and {{ changes.length - CHANGES_SHOWN }} more
           </p>
 
-          <div v-if="plan?.group.id === group.id" :class="ui.card()" data-test-id="forma-undo-preview">
+          <div
+            v-if="plan?.group.id === group.id"
+            :class="ui.card()"
+            data-test-id="forma-undo-preview"
+          >
             <p>
               This takes back {{ plan.plan.changes.length }}
               {{ plan.plan.changes.length === 1 ? 'change' : 'changes' }}.
               <template v-if="plan.plan.kept.length > 0">
                 {{ plan.plan.kept.length }} edited later will stay as they are now:
                 {{
-                  [...new Set(plan.plan.kept.map((item) => layerName(item.e)))].slice(0, 4).join(', ')
+                  [...new Set(plan.plan.kept.map((item) => layerName(item.e)))]
+                    .slice(0, 4)
+                    .join(', ')
                 }}.
               </template>
               <template v-else>Nothing done later is affected.</template>

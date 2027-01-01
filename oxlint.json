@@ -603,7 +603,9 @@
         "src/app/document/io/source/actions.ts",
         "scripts/forma-setup.ts",
         "packages/core/src/io/formats/forma/**",
-        "packages/core/*/io/formats/pdf/print/**"
+        "packages/core/*/io/formats/pdf/print/**",
+        "packages/cli/src/forma/**",
+        "packages/cli/tests/forma/**"
       ],
       "rules": {
         "eslint/complexity": "off",
@@ -627,7 +629,8 @@
         "@open-pencil/data/prefer-es-toolkit": "off",
         "@open-pencil/data/no-hand-rolled-std-helpers": "off",
         "@open-pencil/imports/no-deep-parent-relative-paths": "off",
-        "@open-pencil/data/no-unvalidated-json-parse": "off"
+        "@open-pencil/data/no-unvalidated-json-parse": "off",
+        "@open-pencil/types/no-broad-unknown-assertions": "off"
       }
     }
   ]
