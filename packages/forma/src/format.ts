@@ -6,7 +6,7 @@ import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import { randomHex } from '@open-pencil/std/random'
 
 import { childrenOf, defaultEntity, ROOT, siblingKeys } from './flat'
-import { PLACE, type Entity, type FlatDocument, type Json } from './types'
+import { PLACE, type Entity, type FlatDocument, type JSONValue } from './types'
 
 export const FORMAT_VERSION = 1
 const MAX_LAYERS = 200_000
@@ -41,7 +41,7 @@ const FIRST_FIELDS = ['id', 'type', 'name', 'lock', 'x', 'y', 'width', 'height',
 const FIRST_NESTED = ['type', 'color', 'opacity', 'visible']
 
 /** Keys in one fixed order at every depth, so the same document is always the same text. */
-function canonical(value: Json): Json {
+function canonical(value: JSONValue): JSONValue {
   if (Array.isArray(value)) return value.map(canonical)
   if (typeof value !== 'object' || value === null) return value
   const names = Object.keys(value).sort()
@@ -140,13 +140,13 @@ const NODE_TYPES = {
 /** Those worth suggesting to someone writing a file by hand. */
 const COMMON_TYPES = 'FRAME, TEXT, RECTANGLE, ELLIPSE, LINE, POLYGON, STAR, VECTOR, GROUP, COMPONENT, INSTANCE'
 
-function isRecord(value: unknown): value is Record<string, Json> {
+function isRecord(value: unknown): value is Record<string, JSONValue> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 
-function fullPaint(value: Json): Json {
+function fullPaint(value: JSONValue): JSONValue {
   if (typeof value === 'string' && HEX.test(value)) {
     return { type: 'SOLID', color: value, opacity: 1, visible: true }
   }
@@ -204,13 +204,13 @@ const CHOICES: Record<string, readonly string[]> = {
   strokeAlign: ['INSIDE', 'CENTER', 'OUTSIDE']
 }
 
-const kindOf = (value: Json | undefined) => {
+const kindOf = (value: JSONValue | undefined) => {
   if (value === null || value === undefined) return 'nothing'
   return Array.isArray(value) ? 'a list' : `a ${typeof value === 'object' ? 'record' : typeof value}`
 }
 
 /** A layer's fields, checked against what its type holds. */
-function readLayer(raw: Record<string, Json>, where: string, problems: string[], notes: string[]) {
+function readLayer(raw: Record<string, JSONValue>, where: string, problems: string[], notes: string[]) {
   const type = raw.type
   const base = defaultEntity(type as NodeType)
   const entity: Entity = {}
@@ -311,7 +311,7 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
     while (taken.has(id)) id = randomHex(8)
     return id
   }
-  const visit = (list: Json[], parent: string) => {
+  const visit = (list: JSONValue[], parent: string) => {
     const ids: string[] = []
     for (const raw of list) {
       if (!isRecord(raw)) {

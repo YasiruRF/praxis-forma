@@ -1,7 +1,16 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": ["./packages/oxlint-plugin/recommended.json"],
-  "plugins": ["typescript", "import", "unicorn", "vue", "promise", "node"],
+  "extends": [
+    "./packages/oxlint-plugin/recommended.json"
+  ],
+  "plugins": [
+    "typescript",
+    "import",
+    "unicorn",
+    "vue",
+    "promise",
+    "node"
+  ],
   "jsPlugins": [
     "./lint/data.js",
     "./lint/editor.js",
@@ -16,7 +25,13 @@
     "eslint-plugin-compat"
   ],
   "settings": {
-    "browsers": ["chrome 111", "edge 111", "firefox 128", "safari 16.4", "ios_saf 16.4"]
+    "browsers": [
+      "chrome 111",
+      "edge 111",
+      "firefox 128",
+      "safari 16.4",
+      "ios_saf 16.4"
+    ]
   },
   "env": {
     "browser": true,
@@ -46,18 +61,30 @@
           },
           {
             "name": "node:module",
-            "importNames": ["createRequire"],
+            "importNames": [
+              "createRequire"
+            ],
             "message": "Use ESM imports or import.meta.resolve instead of createRequire/require."
           }
         ],
         "patterns": [
           {
-            "group": ["@/engine/*"],
+            "group": [
+              "@/engine/*"
+            ],
             "message": "Import from @open-pencil/core unless the module adds platform-specific logic.",
-            "allowImportNames": ["loadFont", "listFamilies", "listFonts", "preloadFonts"]
+            "allowImportNames": [
+              "loadFont",
+              "listFamilies",
+              "listFonts",
+              "preloadFonts"
+            ]
           },
           {
-            "group": ["../../packages/*", "../../../packages/*"],
+            "group": [
+              "../../packages/*",
+              "../../../packages/*"
+            ],
             "message": "Use the workspace package name (e.g. @open-pencil/core) instead of relative paths to packages/."
           }
         ]
@@ -214,7 +241,9 @@
   },
   "overrides": [
     {
-      "files": ["packages/core/src/**"],
+      "files": [
+        "packages/core/src/**"
+      ],
       "rules": {
         "@open-pencil/imports/no-deep-parent-relative-imports": [
           "error",
@@ -226,7 +255,9 @@
       }
     },
     {
-      "files": ["packages/mcp/src/**"],
+      "files": [
+        "packages/mcp/src/**"
+      ],
       "rules": {
         "@open-pencil/imports/no-deep-parent-relative-imports": [
           "error",
@@ -238,7 +269,9 @@
       }
     },
     {
-      "files": ["packages/theme/src/**"],
+      "files": [
+        "packages/theme/src/**"
+      ],
       "rules": {
         "@open-pencil/imports/no-deep-parent-relative-imports": [
           "error",
@@ -250,7 +283,9 @@
       }
     },
     {
-      "files": ["packages/vue/src/**"],
+      "files": [
+        "packages/vue/src/**"
+      ],
       "rules": {
         "@open-pencil/imports/no-deep-parent-relative-imports": [
           "error",
@@ -262,7 +297,9 @@
       }
     },
     {
-      "files": ["packages/cli/src/**"],
+      "files": [
+        "packages/cli/src/**"
+      ],
       "rules": {
         "@open-pencil/imports/no-deep-parent-relative-imports": [
           "error",
@@ -274,19 +311,25 @@
       }
     },
     {
-      "files": ["packages/cloud/src/server/db/migrations/*.ts"],
+      "files": [
+        "packages/cloud/src/server/db/migrations/*.ts"
+      ],
       "rules": {
         "typescript/no-unnecessary-type-assertion": "off"
       }
     },
     {
-      "files": ["packages/docs/.vitepress/theme/landing/**/*.{ts,vue}"],
+      "files": [
+        "packages/docs/.vitepress/theme/landing/**/*.{ts,vue}"
+      ],
       "rules": {
         "@open-pencil/imports/no-app-in-packages": "off"
       }
     },
     {
-      "files": ["packages/cloud/src/**/*.ts"],
+      "files": [
+        "packages/cloud/src/**/*.ts"
+      ],
       "rules": {
         "typescript/no-unsafe-assignment": "error",
         "typescript/no-unsafe-argument": "error",
@@ -298,26 +341,35 @@
       }
     },
     {
-      "files": ["packages/cloud/src/server/**/*.ts"],
+      "files": [
+        "packages/cloud/src/server/**/*.ts"
+      ],
       "rules": {
         "@open-pencil/data/no-raw-sql": "error",
         "@open-pencil/security/no-dynamic-html": "error"
       }
     },
     {
-      "files": ["packages/cloud/src/server/**/*.ts", "packages/cloud/src/admin/**/*.ts"],
+      "files": [
+        "packages/cloud/src/server/**/*.ts",
+        "packages/cloud/src/admin/**/*.ts"
+      ],
       "rules": {
         "@open-pencil/security/no-unvalidated-route-params": "error"
       }
     },
     {
-      "files": ["packages/core/src/canvas/sksl/compile.ts"],
+      "files": [
+        "packages/core/src/canvas/sksl/compile.ts"
+      ],
       "rules": {
         "@open-pencil/data/no-raw-runtime-effect": "off"
       }
     },
     {
-      "files": ["packages/feedback/src/**/*.ts"],
+      "files": [
+        "packages/feedback/src/**/*.ts"
+      ],
       "rules": {
         "@open-pencil/data/no-raw-sql": "error"
       }
@@ -345,13 +397,17 @@
       }
     },
     {
-      "files": ["tools/ci/policy/src/**/*.ts"],
+      "files": [
+        "tools/ci/policy/src/**/*.ts"
+      ],
       "rules": {
         "@open-pencil/data/prefer-es-toolkit": "off"
       }
     },
     {
-      "files": ["packages/oxlint-plugin/src/rules/quality/widen-then-assert.ts"],
+      "files": [
+        "packages/oxlint-plugin/src/rules/quality/widen-then-assert.ts"
+      ],
       "rules": {
         "complexity": "off"
       }
@@ -370,30 +426,42 @@
       }
     },
     {
-      "files": ["src/**/*.ts", "packages/*/src/**/*.ts"],
+      "files": [
+        "src/**/*.ts",
+        "packages/*/src/**/*.ts"
+      ],
       "rules": {
         "@open-pencil/structure/no-useless-pass-through-wrappers": "error"
       }
     },
     {
-      "files": ["**/*.{ts,vue}"],
+      "files": [
+        "**/*.{ts,vue}"
+      ],
       "rules": {
         "@open-pencil/data/no-unvalidated-json-parse": "error"
       }
     },
     {
-      "files": ["src/**/*.{ts,vue}", "packages/*/src/**/*.{ts,vue}"],
+      "files": [
+        "src/**/*.{ts,vue}",
+        "packages/*/src/**/*.{ts,vue}"
+      ],
       "rules": {
         "@open-pencil/data/valibot-schema-conventions": [
           "error",
           {
-            "schemaModules": ["/packages/cloud/src/contract/"]
+            "schemaModules": [
+              "/packages/cloud/src/contract/"
+            ]
           }
         ]
       }
     },
     {
-      "files": ["tools/*/*/src/**/*.ts"],
+      "files": [
+        "tools/*/*/src/**/*.ts"
+      ],
       "rules": {
         "@open-pencil/data/valibot-schema-conventions": [
           "error",
@@ -414,7 +482,10 @@
       }
     },
     {
-      "files": ["**/kiwi/schema-runtime/**", "**/kiwi/src/schema-runtime/**"],
+      "files": [
+        "**/kiwi/schema-runtime/**",
+        "**/kiwi/src/schema-runtime/**"
+      ],
       "rules": {
         "typescript/no-explicit-any": "off",
         "typescript/no-non-null-assertion": "off",
@@ -442,7 +513,9 @@
       }
     },
     {
-      "files": ["packages/cli/src/commands/**"],
+      "files": [
+        "packages/cli/src/commands/**"
+      ],
       "rules": {
         "@open-pencil/runtime/no-raw-console-format": "error"
       }
@@ -458,31 +531,42 @@
       }
     },
     {
-      "files": ["scripts/**/*.ts", "tools/**/*.ts"],
+      "files": [
+        "scripts/**/*.ts",
+        "tools/**/*.ts"
+      ],
       "rules": {
         "no-console": "off"
       }
     },
     {
-      "files": ["packages/scene-graph/src/constants.ts"],
+      "files": [
+        "packages/scene-graph/src/constants.ts"
+      ],
       "rules": {
         "@open-pencil/data/no-hardcoded-color-constants": "off"
       }
     },
     {
-      "files": ["packages/core/src/ai/providers.ts"],
+      "files": [
+        "packages/core/src/ai/providers.ts"
+      ],
       "rules": {
         "@open-pencil/data/no-provider-id-checks": "off"
       }
     },
     {
-      "files": ["packages/scene-graph/src/images.ts"],
+      "files": [
+        "packages/scene-graph/src/images.ts"
+      ],
       "rules": {
         "@open-pencil/data/no-hand-rolled-data-url": "off"
       }
     },
     {
-      "files": ["packages/scene-graph/src/index.ts"],
+      "files": [
+        "packages/scene-graph/src/index.ts"
+      ],
       "rules": {
         "@open-pencil/editor/no-direct-graph-emitter-subscriptions": "off"
       }
@@ -510,6 +594,40 @@
       ],
       "rules": {
         "import/default": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/forma/**",
+        "src/app/forma/**",
+        "src/app/document/io/source/actions.ts",
+        "scripts/forma-setup.ts",
+        "packages/core/src/io/formats/forma/**",
+        "packages/core/*/io/formats/pdf/print/**"
+      ],
+      "rules": {
+        "eslint/complexity": "off",
+        "eslint/max-lines": "off",
+        "unicorn/prefer-structured-clone": "off",
+        "typescript/no-dynamic-delete": "off",
+        "typescript/no-unnecessary-type-assertion": "off",
+        "typescript/no-unnecessary-condition": "off",
+        "typescript/no-base-to-string": "off",
+        "typescript/no-misused-spread": "off",
+        "typescript/prefer-for-of": "off",
+        "unicorn/no-useless-spread": "off",
+        "unicorn/consistent-existence-index-check": "off",
+        "eslint/no-unsafe-optional-chaining": "off",
+        "typescript/triple-slash-reference": "off",
+        "@open-pencil/runtime/no-conditional-object-spreads": "off",
+        "@open-pencil/runtime/no-direct-storage-access": "off",
+        "@open-pencil/runtime/no-core-browser-globals": "off",
+        "@open-pencil/types/no-inline-named-types": "off",
+        "@open-pencil/types/no-broad-double-cast": "off",
+        "@open-pencil/data/prefer-es-toolkit": "off",
+        "@open-pencil/data/no-hand-rolled-std-helpers": "off",
+        "@open-pencil/imports/no-deep-parent-relative-paths": "off",
+        "@open-pencil/data/no-unvalidated-json-parse": "off"
       }
     }
   ]

@@ -21,7 +21,9 @@ export function memoryStore(initial: readonly Transaction[] = []): HistoryStore 
   const kept = [...initial]
   return {
     load: async () => [...kept],
-    append: async (transactions) => void kept.push(...transactions)
+    append: async (transactions) => {
+      for (const transaction of transactions) kept.push(transaction)
+    }
   }
 }
 

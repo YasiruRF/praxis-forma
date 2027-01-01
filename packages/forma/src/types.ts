@@ -1,7 +1,7 @@
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+export type JSONValue = null | boolean | number | string | JSONValue[] | { [key: string]: JSONValue }
 
 /** One layer, variable, collection, or the document itself: only the fields that differ from their defaults. */
-export type Entity = Record<string, Json>
+export type Entity = Record<string, JSONValue>
 
 /**
  * A document as a flat table, which every comparison works on. Keys are `n:<layer id>`,
@@ -21,8 +21,8 @@ export interface Change {
   e: string
   /** The field, or `*` when the entity was added or removed. */
   f: string
-  from?: Json
-  to?: Json
+  from?: JSONValue
+  to?: JSONValue
 }
 
 export type ActorKind = 'person' | 'agent' | 'outside' | 'system'

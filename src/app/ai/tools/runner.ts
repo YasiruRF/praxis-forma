@@ -214,7 +214,7 @@ function keepingLocks(store: EditorStore, def: ToolDef): ToolDef {
       const result = def.execute(...args)
       return result instanceof Promise ? result.then(checked) : checked(result)
     }
-  } as ToolDef
+  }
 }
 
 const taskOfRun = new WeakMap<Run, string>()

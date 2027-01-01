@@ -70,6 +70,9 @@ export function noteOpenedForma(graph: SceneGraph, forma: OpenedForma): void {
 /** A gap this long between an outside agent's calls starts another task. */
 const AGENT_TASK_GAP_MS = 120_000
 
+/** How long changes outside an undo step may still be followed by more, as fonts load. */
+const SETTLE_MS = 400
+
 const AGENT_LABEL = /^(AI|Agent|WebMCP|MCP): /
 
 /** A tool's name as a person reads it: `set_fill` is “Set fill”. */
@@ -219,7 +222,7 @@ export function createFormaSession(editor: Editor) {
     if (editor.graph.isApplyingLayout) laidOut.add(id)
     else authored.add(id)
     clearTimeout(settling)
-    settling = setTimeout(settle, 400)
+    settling = setTimeout(settle, SETTLE_MS)
   }
 
   function optionsFor(label: string): RecordOptions {
@@ -498,7 +501,7 @@ export function createFormaSession(editor: Editor) {
   function agentWorks(name: string, task?: string) {
     settle()
     const now = Date.now()
-    const goesOn = agent && agent.name === name && now - agent.at < AGENT_TASK_GAP_MS
+    const goesOn = agent?.name === name && now - agent.at < AGENT_TASK_GAP_MS
     agent = { name, task: task ?? (goesOn && agent ? agent.task : randomHex(6)), at: now }
   }
 

@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, w
 
 import type { DescribedChange, RevertPlan } from '@praxis/forma'
 import { describeChanges, unitWords } from '@praxis/forma'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { groupHistory, type HistoryGroup } from '@/app/forma/groups'
@@ -84,7 +85,7 @@ async function run(action: () => Promise<unknown>) {
     plan.value = null
     dropPictures()
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(errorMessage(error))
   } finally {
     busy.value = false
   }

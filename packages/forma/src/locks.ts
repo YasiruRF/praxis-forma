@@ -96,7 +96,7 @@ export function checkLocks(
   for (const [key, group] of byUnit(changes)) {
     const [e, unit] = key.split('\n')
     if (NOT_DESIGN.has(unit)) {
-      allowed.push(...group)
+      for (const change of group) allowed.push(change)
       continue
     }
     const existing = before.get(e)
@@ -126,7 +126,7 @@ export function checkLocks(
     if (rule) {
       const why = rule.reason ? `: ${rule.reason}` : ''
       rejected.push({ changes: group, e, kind, reason: `Locked${why}.` })
-    } else allowed.push(...group)
+    } else for (const change of group) allowed.push(change)
   }
   // A layer that could not be added takes what was inside it along.
   const refused = new Set(

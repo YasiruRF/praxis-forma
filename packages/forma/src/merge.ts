@@ -45,7 +45,7 @@ function subtree(document: FlatDocument, key: string): string[] {
   }
   const found = [key]
   for (let index = 0; index < found.length; index++) {
-    found.push(...(children.get(found[index]) ?? []))
+    for (const child of children.get(found[index]) ?? []) found.push(child)
   }
   return found
 }
@@ -152,11 +152,11 @@ export function mergeDocuments(
         if (keptLayers.has(e)) {
           const top = !keptLayers.has(holderKey(ours, ours.get(e)) ?? '')
           if (top) conflict('removed-theirs', e, WHOLE, [], changes)
-        } else accepted.push(...changes)
+        } else for (const change of changes) accepted.push(change)
         continue
       }
       const here = ours.get(e)
-      if (!here) accepted.push(...changes)
+      if (!here) for (const change of changes) accepted.push(change)
       else {
         // Both sides added this layer: take their fields only where this side has none.
         for (const difference of diffDocuments(new Map([[e, here]]), new Map([[e, first.to as Entity]]))) {
@@ -171,7 +171,7 @@ export function mergeDocuments(
     }
     const kept = mine.get(key)
     if (!kept) {
-      accepted.push(...changes)
+      for (const change of changes) accepted.push(change)
       continue
     }
     const same = (a: Change[], b: Change[]) =>

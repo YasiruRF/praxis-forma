@@ -34,10 +34,15 @@ interface LcmsModule {
   cmsFLAGS_BLACKPOINTCOMPENSATION: number
 }
 
-export class PressProfileError extends Error {}
+export class PressProfileError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'PressProfileError'
+  }
+}
 
 const ascii = (bytes: Uint8Array, at: number, length: number) =>
-  String.fromCharCode(...bytes.subarray(at, at + length))
+  new TextDecoder('latin1').decode(bytes.subarray(at, at + length))
 
 /**
  * Opens a CMYK output profile. `wasm` is the colour engine's module, for a host that bundles it;

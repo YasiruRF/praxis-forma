@@ -1,5 +1,5 @@
 import { byUnit } from './diff'
-import { PLACE, WHOLE, type Change, type Entity, type FlatDocument, type Json } from './types'
+import { PLACE, WHOLE, type Change, type Entity, type FlatDocument, type JSONValue } from './types'
 
 const UNIT_WORDS: Record<string, string> = {
   position: 'position',
@@ -21,7 +21,7 @@ export function unitWords(unit: string): string {
   return UNIT_WORDS[unit] ?? unit.replaceAll(/([A-Z])/g, ' $1').toLowerCase()
 }
 
-function shown(value: Json | undefined): string {
+function shown(value: JSONValue | undefined): string {
   if (value === undefined || value === null) return 'default'
   if (typeof value === 'string') return value.length > 40 ? `“${value.slice(0, 39)}…”` : `“${value}”`
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)

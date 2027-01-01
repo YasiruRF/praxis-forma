@@ -13,7 +13,7 @@ import {
   defaultEntity,
   entityCollection,
   entityVariable,
-  fromJson,
+  fromJSON,
   isInstanceCopy,
   layerField,
   layerFields,
@@ -40,10 +40,10 @@ export function buildGraph(
       name: 'Document',
       width: 0,
       height: 0,
-      pluginData: (fromJson(doc.pluginData ?? []) as SceneNode['pluginData']) ?? []
+      pluginData: (fromJSON(doc.pluginData ?? []) as SceneNode['pluginData']) ?? []
     })
     if (doc.libraries) {
-      const libraries = fromJson(doc.libraries) as Record<string, never>
+      const libraries = fromJSON(doc.libraries) as Record<string, never>
       graph.enabledLibraries = new Map(Object.entries(libraries))
     }
     for (const [hash, bytes] of images) graph.images.set(hash, bytes)
@@ -249,7 +249,7 @@ function applyDocument(graph: SceneGraph, doc: Entity, field: string) {
   if (field === 'colorSpace') graph.documentColorSpace = (doc.colorSpace ?? 'srgb') as ColorProfile
   if (field === 'pluginData') {
     graph.updateNode(graph.rootId, {
-      pluginData: fromJson(doc.pluginData ?? []) as SceneNode['pluginData']
+      pluginData: fromJSON(doc.pluginData ?? []) as SceneNode['pluginData']
     })
   }
 }

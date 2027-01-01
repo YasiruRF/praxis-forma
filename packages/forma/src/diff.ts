@@ -1,6 +1,6 @@
 import { cloneDeep, isEqual } from 'es-toolkit'
 
-import { PLACE, WHOLE, type Change, type Entity, type FlatDocument, type Json } from './types'
+import { PLACE, WHOLE, type Change, type Entity, type FlatDocument, type JSONValue } from './types'
 
 /** What changed from `before` to `after`, removals last so a change reads in the order it applies. */
 export function diffDocuments(before: FlatDocument, after: FlatDocument): Change[] {
@@ -38,7 +38,7 @@ export function invertChanges(changes: readonly Change[]): Change[] {
   })
 }
 
-function setField(entity: Entity, field: string, value: Json | undefined) {
+function setField(entity: Entity, field: string, value: JSONValue | undefined) {
   if (value === undefined) delete entity[field]
   else entity[field] = cloneDeep(value)
 }

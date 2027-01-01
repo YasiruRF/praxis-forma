@@ -177,7 +177,7 @@ export function createDocumentSourceActions({
         }
       }),
       roomId: null,
-      written: prepared.written,
+      written: () => prepared.written(),
       failed: prepared.failed
     }
   }

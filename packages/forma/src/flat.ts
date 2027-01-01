@@ -13,7 +13,7 @@ import { orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
 import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
 
-import { PLACE, type Entity, type FlatDocument, type Json } from './types'
+import { PLACE, type Entity, type FlatDocument, type JSONValue } from './types'
 
 /**
  * What the editor works out by itself: text pictures and glyph outlines, layout results, and the
@@ -81,7 +81,7 @@ export function hexToColor(value: string): { r: number; g: number; b: number; a:
 }
 
 /** A value as JSON: colours as hex, bytes and maps tagged, numbers rounded. */
-export function toJson(value: unknown, key = ''): Json | undefined {
+export function toJSON(value: unknown, key = ''): JSONValue | undefined {
   if (value === undefined || typeof value === 'function') return undefined
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
   // Matrices and curve points need more places than sizes do; none needs a float's whole tail.
@@ -89,18 +89,18 @@ export function toJson(value: unknown, key = ''): Json | undefined {
   if (value instanceof Uint8Array) return { [BYTES]: fromUint8Array(value) }
   if (value instanceof Map) {
     return {
-      [MAP]: [...value].map(([name, item]) => [String(name), toJson(item, String(name)) ?? null])
+      [MAP]: [...value].map(([name, item]) => [String(name), toJSON(item, String(name)) ?? null])
     }
   }
-  if (Array.isArray(value)) return value.map((item) => toJson(item) ?? null)
+  if (Array.isArray(value)) return value.map((item) => toJSON(item) ?? null)
   if (isRecord(value)) {
     if (key === 'color' || key === '$color') {
       const hex = colorToHex(value)
       if (hex) return hex
     }
-    const record: Record<string, Json> = {}
+    const record: Record<string, JSONValue> = {}
     for (const [name, item] of Object.entries(value)) {
-      const encoded = toJson(item, name)
+      const encoded = toJSON(item, name)
       if (encoded !== undefined) record[name] = encoded
     }
     return record
@@ -108,21 +108,21 @@ export function toJson(value: unknown, key = ''): Json | undefined {
   return undefined
 }
 
-export function fromJson(value: Json, key = ''): unknown {
+export function fromJSON(value: JSONValue, key = ''): unknown {
   if (typeof value === 'string' && (key === 'color' || key === '$color')) {
     return hexToColor(value) ?? value
   }
-  if (Array.isArray(value)) return value.map((item) => fromJson(item))
+  if (Array.isArray(value)) return value.map((item) => fromJSON(item))
   if (isRecord(value)) {
     if (typeof value[BYTES] === 'string') return toUint8Array(value[BYTES])
     if (Array.isArray(value[MAP])) {
       return new Map(
-        (value[MAP] as [string, Json][]).map(([name, item]) => [name, fromJson(item, name)])
+        (value[MAP] as [string, JSONValue][]).map(([name, item]) => [name, fromJSON(item, name)])
       )
     }
     const record: Record<string, unknown> = {}
     for (const [name, item] of Object.entries(value)) {
-      if (name !== '__proto__') record[name] = fromJson(item as Json, name)
+      if (name !== '__proto__') record[name] = fromJSON(item as JSONValue, name)
     }
     return record
   }
@@ -138,7 +138,7 @@ export function defaultEntity(type: NodeType): Entity {
     entity = {}
     for (const [field, value] of Object.entries(createDefaultNode(() => '', type))) {
       if (STRUCTURE_FIELDS.has(field) || DERIVED_FIELDS.has(field)) continue
-      const encoded = toJson(value, field)
+      const encoded = toJSON(value, field)
       if (encoded !== undefined) entity[field] = encoded
     }
     defaults.set(type, entity)
@@ -152,11 +152,11 @@ export interface LayerLock {
   reason?: string
 }
 
-function readLock(entries: SceneNode['pluginData']): Json | undefined {
+function readLock(entries: SceneNode['pluginData']): JSONValue | undefined {
   const entry = entries.find((item) => item.pluginId === LOCK_PLUGIN && item.key === LOCK_KEY)
   if (!entry) return undefined
   try {
-    return JSON.parse(entry.value) as Json
+    return JSON.parse(entry.value) as JSONValue
   } catch {
     return undefined
   }
@@ -165,7 +165,7 @@ function readLock(entries: SceneNode['pluginData']): Json | undefined {
 /** A layer's plugin data with its lock replaced, or removed when `lock` is null. */
 export function withLock(
   entries: SceneNode['pluginData'],
-  lock: Json | null
+  lock: JSONValue | null
 ): SceneNode['pluginData'] {
   const others = entries.filter((item) => item.pluginId !== LOCK_PLUGIN || item.key !== LOCK_KEY)
   if (lock === null) return others
@@ -182,10 +182,10 @@ export function layerEntity(node: SceneNode): Entity {
       const lock = readLock(node.pluginData)
       if (lock !== undefined) entity.lock = lock
       const rest = withLock(node.pluginData, null)
-      if (rest.length > 0) entity.pluginData = toJson(rest) ?? []
+      if (rest.length > 0) entity.pluginData = toJSON(rest) ?? []
       continue
     }
-    const encoded = toJson(value, field)
+    const encoded = toJSON(value, field)
     if (encoded !== undefined && !isEqual(encoded, base[field])) entity[field] = encoded
   }
   // A name is worth a line of its own even when it is the type's: agents find layers by it.
@@ -199,7 +199,7 @@ export function layerFields(entity: Entity): Partial<SceneNode> {
   const fields: Record<string, unknown> = {}
   for (const [field, value] of Object.entries({ ...defaultEntity(type), ...entity })) {
     if (field === PLACE || field === 'lock' || field === 'type') continue
-    fields[field] = fromJson(value, field)
+    fields[field] = fromJSON(value, field)
   }
   const plugins = (fields.pluginData as SceneNode['pluginData'] | undefined) ?? []
   fields.pluginData = withLock(plugins, entity.lock ?? null)
@@ -209,20 +209,20 @@ export function layerFields(entity: Entity): Partial<SceneNode> {
 /** One field's value, or its type's default when the entity leaves it out. */
 export function layerField(entity: Entity, field: string): unknown {
   const value = entity[field] ?? defaultEntity(entity.type as NodeType)[field]
-  return value === undefined ? undefined : cloneDeep(fromJson(value, field))
+  return value === undefined ? undefined : cloneDeep(fromJSON(value, field))
 }
 
 function variableEntity(variable: Variable): Entity {
   const { id: _id, valuesByMode, ...rest } = variable
   const key = variable.type === 'COLOR' ? '$color' : ''
-  const values: Record<string, Json> = {}
-  for (const [mode, value] of Object.entries(valuesByMode)) values[mode] = toJson(value, key) ?? null
-  return { ...(toJson(rest) as Entity), valuesByMode: values }
+  const values: Record<string, JSONValue> = {}
+  for (const [mode, value] of Object.entries(valuesByMode)) values[mode] = toJSON(value, key) ?? null
+  return { ...(toJSON(rest) as Entity), valuesByMode: values }
 }
 
 function collectionEntity(collection: VariableCollection): Entity {
   const { id: _id, ...rest } = collection
-  return toJson(rest) as Entity
+  return toJSON(rest) as Entity
 }
 
 export function entityVariable(id: string, entity: Entity): Variable {
@@ -230,13 +230,13 @@ export function entityVariable(id: string, entity: Entity): Variable {
   const key = entity.type === 'COLOR' ? '$color' : ''
   const values: Record<string, unknown> = {}
   for (const [mode, value] of Object.entries(valuesByMode as Entity)) {
-    values[mode] = fromJson(value, key)
+    values[mode] = fromJSON(value, key)
   }
-  return { ...(fromJson(rest) as object), id, valuesByMode: values } as Variable
+  return { ...(fromJSON(rest) as object), id, valuesByMode: values } as Variable
 }
 
 export function entityCollection(id: string, entity: Entity): VariableCollection {
-  return { ...(fromJson(entity) as object), id } as VariableCollection
+  return { ...(fromJSON(entity) as object), id } as VariableCollection
 }
 
 /** The longest run of siblings already in order, whose keys can stay as they are. */
@@ -382,9 +382,9 @@ function documentEntity(graph: SceneGraph): Entity {
     kind: graph.documentKind,
     colorSpace: graph.documentColorSpace,
     root: ROOT,
-    ...(root && root.pluginData.length > 0 ? { pluginData: toJson(root.pluginData) ?? [] } : {}),
+    ...(root && root.pluginData.length > 0 ? { pluginData: toJSON(root.pluginData) ?? [] } : {}),
     ...(graph.enabledLibraries.size > 0
-      ? { libraries: toJson(Object.fromEntries(graph.enabledLibraries)) ?? {} }
+      ? { libraries: toJSON(Object.fromEntries(graph.enabledLibraries)) ?? {} }
       : {})
   }
 }

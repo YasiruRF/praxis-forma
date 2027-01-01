@@ -23,6 +23,7 @@ function skipString(bytes: Uint8Array, at: number): number {
 export function contentInInks(bytes: Uint8Array, inkOf: InkOf): Uint8Array {
   const out: Uint8Array[] = []
   const encoder = new TextEncoder()
+  const decoder = new TextDecoder('latin1')
   /** The numbers just before the operator, and where the first of them starts. */
   let numbers: { value: number; start: number }[] = []
   let copied = 0
@@ -50,7 +51,7 @@ export function contentInInks(bytes: Uint8Array, inkOf: InkOf): Uint8Array {
     }
     const start = at
     while (at < bytes.length && !DELIMITER.has(bytes[at])) at++
-    const token = String.fromCharCode(...bytes.subarray(start, Math.min(at, start + 32)))
+    const token = decoder.decode(bytes.subarray(start, Math.min(at, start + 32)))
     const value = Number(token)
     if (!Number.isNaN(value)) {
       numbers.push({ value, start })

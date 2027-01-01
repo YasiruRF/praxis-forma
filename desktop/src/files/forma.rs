@@ -66,7 +66,7 @@ fn write(
     device: &str,
     history: &str,
     cache: &str,
-) -> std::result::Result<(), String> {
+) -> Result<(), String> {
     let fail = |e: std::io::Error| e.to_string();
     if !history.is_empty() {
         let dir = folder(document, &["history", plain(id)?])?;

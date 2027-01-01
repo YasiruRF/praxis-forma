@@ -4,6 +4,7 @@ import { computed, ref, shallowRef, useId, watch } from 'vue'
 import { checkForPrint, POINTS_PER_MM } from '@open-pencil/core/io/formats/pdf/print'
 import type { PrintProblem } from '@open-pencil/core/io/formats/pdf/print'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { printDialogOpen } from '@/app/print/dialog'
@@ -80,7 +81,7 @@ async function run() {
       toast.warning(`The PDF was saved, but ${[...new Set(left)].join(' and ')} stayed in RGB.`)
     } else toast.info('The print PDF was saved.')
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(errorMessage(error))
   } finally {
     busy.value = false
   }
