@@ -7,16 +7,11 @@ export const targets = ['web', 'docs', 'desktop'] as const
 export type BrandTarget = (typeof targets)[number]
 
 export const brand = {
-  background: '#FFFFFF',
+  background: '#E8E8E8',
   darkBackground: '#1A1A1A',
   darkPalette: {
-    body: '#E5383B',
-    upper: '#258E83',
-    middle: '#86D5C6',
-    lower: '#45AFA0',
-    point: '#B3202B',
-    handle: '#438CFF',
-    'handle-surface': '#F4FBFA'
+    body: '#F2F2F2',
+    point: '#E5383B'
   },
   darkGridOpacity: 0.6,
   tileInset: 64,

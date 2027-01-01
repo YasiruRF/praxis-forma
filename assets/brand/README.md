@@ -1,12 +1,10 @@
-# OpenPencil brand sources
+# Praxis Forma brand sources
 
-- `mark.svg` is the teal pencil-P master: a long pointed stem, contrasting teal blocks, a faint clipped pixel grid, and white editing handles with blue borders (`#005CFF`). The square sits at the top-left; the circle sits on the outer curve.
-- `mark-micro.svg` renders at 16px and preserves the main P's geometry and proportions. Its square and circular handles are enlarged for small sizes, with the circle slightly larger than the square. It has no grid.
-- Both use the same tight `28 28 228 228` viewBox. Keep the P geometry aligned between masters; optical adjustments belong to the handles, not the letter's proportions.
-- Both use real transparent counters and no white outline. Preserve the `data-part` attributes used for derived dark and monochrome artwork.
-- Dark artwork has its own brighter teal palette, lighter blue borders, soft-white handle centers, and a subtler grid. Monochrome artwork omits the grid.
+- `mark.svg` is the F: two black pieces and one red (`#C1121F`).
+- `mark-micro.svg` is the same F with wider gaps, for 16 to 32px.
+- `logo-light.svg` and `logo-dark.svg` are the full logo, for light and dark pages. They are not generated; edit them directly. PRAXIS is drawn from the Praxis wordmark, and all lettering is outlines, so no font is needed.
 
-Edit these SVGs, not generated files. Platform backgrounds, padding, and dark colors live in `tools/generate/brand/src/config.ts`. The approved main colors are defined by the SVG artwork. The official app-icon variant puts the light-palette mark on an ivory (`#F5F5EF`) rounded tile that fills the image, with transparency only at the rounded corners. Native desktop assets retain their platform-specific outer margin. Desktop icons, any-purpose PWA icons, and larger in-app branding share this composition. The tile stays ivory in both themes; use `BrandMark` with `variant="app-icon"` for larger placements. The editor header uses a 24px tile. Favicons use the same tile with the optical micro master inside, in both browser themes. Generated `brand/app-icon.svg` and `brand/app-icon-1024.png` are suitable for profile images. Generated `brand/bimi.svg` is the BIMI logo mail apps show beside openpencil.dev's messages: SVG Tiny Portable/Secure on the ivory tile, without the grid, sized to stay inside the circle most apps crop it to. Apple Touch keeps an opaque square for platform rounding; maskable artwork stays opaque and inside the central 80%-diameter safe circle.
+Keep the `data-part` attributes: the dark and one-colour versions are made from them. The tile colour, padding and dark colours are in `tools/generate/brand/src/config.ts`. The tile stays light in both themes. Edit these SVGs, not the generated files.
 
 ## Generation
 

@@ -43,7 +43,7 @@ bun run dev   # http://localhost:1420
 - History is only for `.forma` files. In the browser it lives in that browser, not beside the file.
 - Pictures are stored inside the `.forma` file, which makes it large.
 - New Forma text is in English only.
-- The red F is a placeholder logo. Put the real one in `assets/brand/mark.svg` and `mark-micro.svg`, then run `bun run generate:icons` and `bun run generate:icons --target desktop`.
+- The logo is drawn in `assets/brand`. After changing it, run `bun run generate:icons` and `bun run generate:icons --target desktop`.
 - Share links made by the desktop app, and the documentation links, still go to OpenPencil's site.
 - In print, sweep and other complex gradients use estimated in-between colours.
 

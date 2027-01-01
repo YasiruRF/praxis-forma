@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
+  <img src="assets/brand/logo-light.svg" alt="Praxis Forma" width="460">
+</picture>
+
 # Praxis Forma
 
 A design workspace where your team and AI edit the same file, and every change can be traced and undone.

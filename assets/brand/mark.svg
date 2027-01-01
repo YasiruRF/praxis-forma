@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="28 28 228 228">
-  <path id="pencil-body" data-part="body" fill="#C1121F" d="M84 52H204V94H126V232H84Z"/>
-  <path data-part="point" fill="#8F0D17" d="M126 124H184V166H126Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="131 139 723 723">
+  <path data-part="body" fill="#0A0A0A" d="M207 399L362 241H726L793 358H397L207 552Z"/>
+  <path data-part="body" fill="#0A0A0A" d="M207 642L373 473V609L207 778Z"/>
+  <path data-part="point" fill="#C1121F" d="M397 443L424 416H785L669 534H447L397 585Z"/>
 </svg>
