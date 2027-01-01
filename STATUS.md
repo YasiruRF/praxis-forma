@@ -1,6 +1,6 @@
 # Praxis Forma: where the build stands
 
-1 January 2027. Praxis Forma is a fork of OpenPencil (MIT). `SPEC.md` is the plan; this file says what exists.
+2 January 2027. Praxis Forma is a fork of OpenPencil (MIT). `SPEC.md` is the plan; this file says what exists.
 
 ## Run it
 
@@ -28,7 +28,7 @@ bun run dev   # http://localhost:1420
 
 ## Written, not tried
 
-- `.github/workflows/installers.yml`, which builds Windows, macOS and Linux installers. Nobody has run the Windows or macOS app.
+- The installers. `.github/workflows/installers.yml` builds Windows, macOS (Apple silicon) and Linux ones, and all three build. Nobody has installed one yet; only a Linux debug build has been run.
 - A custom printer profile in the print dialog.
 - Agents using the design skill on real briefs.
 
