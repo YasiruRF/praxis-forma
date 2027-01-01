@@ -169,7 +169,15 @@ export function createFormaSession(editor: Editor) {
     const current = history.value
     if (!current || authored.size + laidOut.size === 0) return null
     const onlyLayout = authored.size === 0
-    const next = refreshFlat(editor.graph, current.current, new Set([...authored, ...laidOut]))
+    const touchedLayers = new Set([...authored, ...laidOut])
+    let next: FlatDocument
+    try {
+      next = refreshFlat(editor.graph, current.current, touchedLayers)
+    } catch (error) {
+      // An edit never fails over its history: the layers stay noted, so the next entry has them.
+      console.error('[Forma] Could not record an edit:', error)
+      return null
+    }
     authored = new Set()
     laidOut = new Set()
     return { next, onlyLayout }

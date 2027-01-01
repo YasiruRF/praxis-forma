@@ -43,10 +43,11 @@ export function importClipboardDependencies(
     const sourceStyleId = definition.source.id
     if (!sourceStyleId || styleIds.has(sourceStyleId)) continue
     const pastedStyleId = crypto.randomUUID()
+    // Without the key at all: an id given as undefined would replace the one the graph makes.
+    const { id: _id, ...style } = structuredClone(definition)
     ctx.graph.preserveSourceMetadataDuring(() => {
       ctx.graph.createNode(definition.type, ctx.state.currentPageId, {
-        ...structuredClone(definition),
-        id: undefined,
+        ...style,
         parentId: ctx.state.currentPageId,
         childIds: [],
         source: { ...definition.source, id: pastedStyleId }

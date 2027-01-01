@@ -240,8 +240,8 @@ describe('Tauri document IO helpers', () => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Landing page.fig',
-          filters: [{ name: 'Figma file', extensions: ['fig'] }]
+          defaultPath: 'Landing page.forma',
+          filters: [{ name: 'Praxis Forma', extensions: ['forma'] }, { name: 'Figma file', extensions: ['fig'] }]
         }
       })
       return '/tmp/Landing page.fig'
@@ -256,8 +256,8 @@ describe('Tauri document IO helpers', () => {
     await mockSaves((_cmd, args) => {
       expect(args).toEqual({
         options: {
-          defaultPath: 'Pitch.deck',
-          filters: [{ name: 'Figma Slides deck', extensions: ['deck'] }]
+          defaultPath: 'Pitch.forma',
+          filters: [{ name: 'Praxis Forma', extensions: ['forma'] }, { name: 'Figma Slides deck', extensions: ['deck'] }]
         }
       })
       return '/tmp/Pitch.deck'
@@ -271,8 +271,8 @@ describe('Tauri document IO helpers', () => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Retro.jam',
-          filters: [{ name: 'FigJam board', extensions: ['jam'] }]
+          defaultPath: 'Retro.forma',
+          filters: [{ name: 'Praxis Forma', extensions: ['forma'] }, { name: 'FigJam board', extensions: ['jam'] }]
         }
       })
       return '/tmp/Retro.jam'

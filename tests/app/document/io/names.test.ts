@@ -16,13 +16,13 @@ describe('document names from paths', () => {
 
   test('fall back to Untitled for a path with no file name', () => {
     expect(documentNameFromFigPath('')).toBe('Untitled')
-    expect(downloadNameFromPath('')).toBe('Untitled.fig')
+    expect(downloadNameFromPath('')).toBe('Untitled.forma')
   })
 
-  test('save a document read from another format under a .fig name', () => {
+  test('save a document read from another format under a .forma name', () => {
     expect(figDownloadName('Landing.fig', 'fig')).toBe('Landing.fig')
-    expect(figDownloadName('Landing.pen', 'pen')).toBe('Landing.fig')
-    expect(figDownloadName('Landing', 'html')).toBe('Landing.fig')
+    expect(figDownloadName('Landing.pen', 'pen')).toBe('Landing.forma')
+    expect(figDownloadName('Landing', 'html')).toBe('Landing.forma')
   })
 })
 
