@@ -23,6 +23,7 @@ jobs:
     env:
       FORMA_PREBUILT_WASM: '1'
       GIT_LFS_SKIP_SMUDGE: '1'
+      NODE_OPTIONS: --max-old-space-size=5120
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2

@@ -51,6 +51,11 @@ describe('APP_MENU_SCHEMA', () => {
     ).filter((entry) => !('type' in entry) && entry.handler === 'shell')
 
     expect(shellEntries.map((entry) => ('type' in entry ? '' : entry.id))).toEqual([
+      'template-event-poster-a3',
+      'template-flyer-a5',
+      'template-business-card',
+      'template-instagram-carousel',
+      'template-slides',
       'settings',
       'view-minimap',
       'view-design-issues',
@@ -79,7 +84,7 @@ describe('APP_MENU_SCHEMA', () => {
       'type' in entry ? '' : entry.id
     )
 
-    expect(ids.slice(0, 4)).toEqual(['new', 'new-board', 'new-tab', 'open'])
+    expect(ids.slice(0, 3)).toEqual(['new', 'new-board', 'new-from-template'])
     expect(ids).not.toContain('browse-files')
     expect(ids).toContain('save-to')
     expect(ids).not.toContain('save-to-cloud')
