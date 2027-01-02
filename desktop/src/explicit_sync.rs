@@ -100,6 +100,26 @@ fn webkit_version() -> (u32, u32, u32) {
     }
 }
 
+/// Prefer `XWayland` when both Wayland and X11 are available and the user did not choose a backend:
+/// GTK 3 + tao hits `GDK_IS_WAYLAND_WINDOW` and overflows the stack in
+/// `gtk_css_node_validate_internal` on Wayland sessions.
+fn needs_x11_fallback(gdk_backend: Option<&OsStr>, displays: &Displays) -> bool {
+    let unset = gdk_backend
+        .and_then(OsStr::to_str)
+        .is_none_or(|value| value.trim().is_empty());
+    unset && displays.wayland && displays.x11
+}
+
+/// Sets `GDK_BACKEND=x11` before GTK initializes when running in a Wayland session with `XWayland`
+/// available and no explicit `GDK_BACKEND` override.
+#[cfg(target_os = "linux")]
+pub fn prefer_x11_on_wayland() {
+    let existing = std::env::var_os("GDK_BACKEND");
+    if needs_x11_fallback(existing.as_deref(), &displays()) {
+        std::env::set_var("GDK_BACKEND", "x11");
+    }
+}
+
 /// Turn NVIDIA's explicit sync off before the webview is created, when an affected WebKitGTK
 /// would otherwise draw on Wayland with the NVIDIA driver. A value the person set is kept.
 #[cfg(target_os = "linux")]
@@ -120,7 +140,7 @@ pub fn disable_nvidia_explicit_sync() {
 mod tests {
     use std::ffi::OsStr;
 
-    use super::{needs_workaround, wayland_session, Displays, Session};
+    use super::{needs_workaround, needs_x11_fallback, wayland_session, Displays, Session};
 
     fn affected() -> Session<'static> {
         Session {
@@ -198,5 +218,28 @@ mod tests {
         // Wayland as the last choice is tried with libwayland's default socket.
         assert!(wayland_session(backend("wayland"), &none));
         assert!(wayland_session(backend("x11,wayland"), &none));
+    }
+
+    #[test]
+    fn falls_back_to_x11_only_when_unset_and_both_displays_exist() {
+        let both = Displays {
+            wayland: true,
+            x11: true,
+        };
+        let wayland_only = Displays {
+            wayland: true,
+            x11: false,
+        };
+        let x11_only = Displays {
+            wayland: false,
+            x11: true,
+        };
+
+        assert!(needs_x11_fallback(None, &both));
+        assert!(needs_x11_fallback(Some(OsStr::new("  ")), &both));
+        assert!(!needs_x11_fallback(Some(OsStr::new("wayland")), &both));
+        assert!(!needs_x11_fallback(Some(OsStr::new("x11")), &both));
+        assert!(!needs_x11_fallback(None, &wayland_only));
+        assert!(!needs_x11_fallback(None, &x11_only));
     }
 }

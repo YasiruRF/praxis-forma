@@ -85,10 +85,14 @@ fn discovery_for_sandbox<R: tauri::Runtime>(
     reason = "one list of the app's plugins, state, commands, and event handlers"
 )]
 pub fn run() {
-    // Before anything starts GTK or EGL, which read the variable once: WebKitGTK before 2.54.2
-    // crashes on Wayland with NVIDIA otherwise (`explicit_sync`).
+    // Before anything starts GTK or EGL, which read these variables once: GTK 3 + tao overflows
+    // the stack in CSS validation on Wayland (`prefer_x11_on_wayland`), and WebKitGTK before
+    // 2.54.2 crashes on Wayland with NVIDIA (`disable_nvidia_explicit_sync`).
     #[cfg(target_os = "linux")]
-    explicit_sync::disable_nvidia_explicit_sync();
+    {
+        explicit_sync::prefer_x11_on_wayland();
+        explicit_sync::disable_nvidia_explicit_sync();
+    }
 
     let capabilities = DesktopCapabilities::from_env();
     // Both only help find host programs; a sandbox that cannot run them has no use for

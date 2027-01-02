@@ -99,6 +99,15 @@ jobs:
         run: |
           mkdir -p dist-release
           find artifacts -type f \( -name '*.exe' -o -name '*.exe.sig' -o -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.AppImage.sig' \) -exec cp -f {} dist-release/ \;
+          # GitHub Releases replaces spaces in uploaded asset names with dots; normalize first so
+          # asset filenames and latest.json URLs match identically.
+          for f in dist-release/*; do
+            base="$(basename "$f")"
+            clean="${base// /.}"
+            if [ "$base" != "$clean" ]; then
+              mv -f "$f" "dist-release/$clean"
+            fi
+          done
           bun -e "
             import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
             import { join } from 'node:path';
