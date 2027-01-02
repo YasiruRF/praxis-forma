@@ -5,161 +5,160 @@
 
 # Praxis Forma
 
-A design workspace where your team and AI edit the same file, and every change can be traced and undone.
+A local-first vector and print design workspace where teams and AI agents edit the same open `.forma` file — with property-level merging, granular version history, and layer-level AI access controls.
 
-![The editor with a poster open](docs/images/editor.png)
+![Praxis Forma editor with a poster open](docs/images/editor.png)
 
-It is a desktop app for Windows, macOS and Linux, and it also runs in a browser. It makes posters, flyers, business cards, social posts, carousels, slides and app screens. You need no account or subscription, and nothing is tracked.
+Available on **Linux, macOS, and Windows**, and in the browser. Design posters, flyers, business cards, social posts, carousels, slide decks, and app screens with no account, subscription, or telemetry.
 
-> **Beta.** The main features work and are tested, but the installers are new. Keep a copy of anything important. [STATUS.md](STATUS.md) lists what is tested and what is not.
+> **Beta.** Core workflows are tested and ready for daily use, though installers are still maturing. Keep backups of critical files. See [STATUS.md](STATUS.md) for current coverage and known gaps.
 
-## Install
+## Installation
 
-1. Open [Actions → Installers](https://github.com/YasiruRF/praxis-forma/actions/workflows/installers.yml) and pick the newest run with a green tick. You need to be signed in to GitHub.
-2. Download the one for your computer under **Artifacts**, unzip it, and run what is inside.
+Download the latest release for your platform from [GitHub Releases](https://github.com/YasiruRF/praxis-forma/releases/latest). Desktop builds include signed in-app updates (on Linux, the AppImage updates itself in place without `sudo` or terminal commands). Unreleased CI builds are also available under [Actions → Installers](https://github.com/YasiruRF/praxis-forma/actions/workflows/installers.yml).
 
-The apps are not signed yet, so your computer will warn you:
+> **Note on OS warnings:** OS code-signing certificates are not yet configured, so first launch may trigger a platform warning:
+>
+> - **Windows:** Click **More info → Run anyway**.
+> - **macOS (Apple Silicon):** Allow the app under **System Settings → Privacy & Security**.
 
-- **Windows:** choose **More info**, then **Run anyway**.
-- **macOS:** Apple silicon only. If it is blocked, allow it in **System Settings → Privacy & Security**.
+To get started, choose **File → New from Template** or create a blank canvas with **New Design**.
 
-To start, choose **File → New from Template**, or **New Design** for a blank page.
+## Key Features
 
-## What it does
+### Design-Aware Version History
 
-### History that knows about designs
+![The history panel, with an AI request selected for selective revert](docs/images/history.png)
 
-![The history panel, with one AI request about to be undone](docs/images/history.png)
+Open **File → History** to inspect every edit along with who made it — you, a teammate, an AI agent, or an external editor.
 
-Open **File → History**. Every edit is listed with who made it: you, a teammate, an AI agent or another program.
+- **Undo only this:** Revert a single change or an entire AI request while preserving all subsequent edits.
+- **Go back to here:** Restore an earlier state without discarding newer history.
+- **Name this version:** Create named checkpoints (for example, `"Sent to print"`).
 
-- **Undo only this** takes back one step, or everything one AI request did. Work done afterwards stays.
-- **Go back to here** returns to an earlier version. The newer work stays in the history.
-- **Name this version** marks a point, such as "Sent to print".
+When an external tool modifies a `.forma` file while it is open, Praxis Forma automatically merges both sets of changes. If both sides edited the same property, your version is preserved and the conflict is surfaced for review.
 
-If another program changes the file while you have it open, both sets of changes are kept. When both changed the same thing, yours stays and Forma asks.
+### Layer-Level AI Access Controls
 
-### Locks for AI
+![Configuring AI access controls for a layer](docs/images/locks.png)
 
-![Choosing what AI may change in a layer](docs/images/locks.png)
+Select any layer and configure **AI access** in the Design panel to lock it completely or allowlist specific properties (such as text content only). AI tool calls targeting restricted properties are rejected with a clear explanation, while manual editing remains unrestricted.
 
-Select a layer and find **AI access** in the Design panel. Lock it, or allow only some changes, such as its text. The AI's tools are refused and told why. You can always edit it yourself.
+### Project Guidelines & Skills
 
-### Your own skills and guidelines
+![Editing project design guidelines](docs/images/guidelines.png)
 
-![Writing design guidelines](docs/images/guidelines.png)
+Open the book icon in the AI chat panel, or drop a file directly into the chat:
 
-In the AI chat, press the book button, or drop a file on the chat.
+- **Guidelines** apply to every design in the project (brand palette, typography, spacing rules). Write them inline or import a `.md` or `.txt` file.
+- **Skills** provide task-specific instructions (for example, poster layout or print checks). Import a `SKILL.md`, `.zip`, or `.skill` file.
 
-- **Guidelines** are rules for every design, such as brand colours. Type them, or add a `.md` or `.txt` file.
-- **Skills** are instructions for one kind of work, such as posters. Add a `SKILL.md`, `.zip` or `.skill` file.
+On desktop, guidelines and skills are stored under your project's `.agents/skills` directory so they stay versioned and shared with your team. In the browser (or before saving), they remain local. Because skills influence AI behavior, skills from newly cloned repositories stay disabled until you review and approve them in **Settings → Skills**.
 
-In the desktop app, they are saved in your project's `.agents/skills` folder, so everyone who shares the project gets them. In the browser, or before the design is saved, they are kept for you only. When you get a project from someone else, its skills stay off until you allow them in **Settings → Skills**, because skills can tell the AI what to do.
+Configure your own AI provider and API key in **Settings → Models**.
 
-The chat uses your own AI provider. Add it in **Settings → Models**.
+### Print-Ready CMYK PDF Export
 
-### Print
+![Print export dialog](docs/images/print.png)
 
-![Export for print](docs/images/print.png)
+**File → Export for Print** generates print-ready PDFs with bleed, crop marks, and ICC-based CMYK conversion (coated, uncoated, or custom printer ICC profiles). Before exporting, built-in preflight checks flag missing bleed, low-resolution images, small text, and content placed too close to the trim edge. Always request a physical proof before a large print run.
 
-**File → Export for Print** makes a PDF with bleed, crop marks and CMYK colours, for coated or uncoated paper or with your printer's own profile. It first checks for artwork that stops at the cut, blurry pictures, tiny text, and text too near the edge. Ask for a proof before a big job.
+## Team Collaboration with Git & GitHub
 
-## Work as a team with GitHub
+Each design is stored as a readable `.forma` file, paired with a hidden `.forma/` directory containing its history. Commit both to a Git repository to share designs and their full edit history across a team:
 
-A design is one `.forma` file. The desktop app keeps its history in a hidden `.forma` folder beside it. Put both in a GitHub repository, and your team has the designs and their history.
-
-```
+```text
 posters/
-├── open-day.forma          the design
+├── open-day.forma          Design document
 └── .forma/
-    ├── history/            who changed what (share this)
-    └── cache/              this computer only (Git ignores it)
+    ├── history/            Per-edit attribution and history (commit this)
+    └── cache/              Local cache (ignored by Git)
 ```
 
-### Share with buttons
+### Desktop Sync (No CLI Required)
 
-You need the desktop app and [Git](https://git-scm.com/downloads). There are no commands to run.
+Requires the desktop app and [Git](https://git-scm.com/downloads).
 
 ![The Sync panel](docs/images/sync.png)
 
-**The first person**
+**Repository setup**
 
-1. Save the design in a folder of its own.
-2. Press the **Sync** button, at the top right. Press **Make a new one on GitHub**, make an empty private repository, and paste its address.
-3. Press **Sync**. Forma asks for your name and email, and to sign in to GitHub, if it needs them.
-4. Invite your team on GitHub, under the repository's **Settings → Collaborators**.
+1. Save your design inside a dedicated project folder.
+2. Click **Sync** in the top-right corner, select **Make a new one on GitHub** to create an empty private repository, and paste its URL.
+3. Click **Sync**. Forma prompts for your Git identity and GitHub token if not yet configured.
+4. Invite collaborators under **Settings → Collaborators** on GitHub.
 
-**Everyone else:** press **From GitHub…** on the Home screen, paste the address, and choose where it goes.
+**Onboarding teammates:** Click **From GitHub…** on the Home screen, paste the repository URL, and select a local folder.
 
-**Every day**, one button is enough:
+**Daily workflow:**
 
-| Button | What it does |
-|---|---|
-| **Sync** | Saves open designs, commits them, gets your team's changes, merges, and sends yours |
-| **Commit** | Saves and records your changes on this computer only |
-| **Pull** | Gets your team's changes |
-| **Push** | Sends what you committed |
+| Action | Description |
+| --- | --- |
+| **Sync** | Saves open designs, commits staged changes, pulls remote updates, merges, and pushes |
+| **Commit** | Saves and records changes locally without pushing |
+| **Pull** | Fetches and merges updates from the remote repository |
+| **Push** | Uploads committed changes to the remote repository |
 
-- If two people changed the same design, both sets of changes are kept. If they changed the same thing, yours stays, and **History** lists it for you to choose.
-- New files that are not designs are left out until you tick them.
-- Anything else two people changed, such as a picture file, is yours to choose. Nothing is merged until you do.
+- Concurrent edits to the same design merge at the property level. Conflicts on the same property keep your version and appear in **History** for resolution.
+- Untracked non-design files are excluded until explicitly selected.
+- Conflicting binary or non-design files (such as images) are left untouched for manual resolution.
 
-The merge button on GitHub's website does not know how to merge designs. Use **Sync** instead.
+> **Important:** GitHub's web merge button does not perform layer-level design merges. Use **Sync** (or the `forma` Git merge driver below) instead.
 
-### Or with commands
+### CLI & Git Merge Driver
 
-You also need [Bun](https://bun.sh). Once on each computer:
+Requires [Bun](https://bun.sh). Run once per machine:
 
 ```sh
 git clone https://github.com/YasiruRF/praxis-forma.git
 cd praxis-forma
 bun install
 bun scripts/forma-setup.ts
-bun link                     # adds the forma command
+bun link                     # installs the global `forma` command
 
 cd ../our-designs            # your team's design repository
-forma init                   # teaches Git to merge designs, in this copy
+forma init                   # registers the Git merge driver locally
 ```
 
-After that, `git pull`, `git commit` and `git push` work as usual, and merge designs layer by layer. If two people changed the same thing, Git stops and names the layer. The file keeps your version and still opens. Fix it if needed, then run `git add -A` and `git commit`.
+Standard `git pull`, `git commit`, and `git push` commands now merge `.forma` files layer by layer. When both sides modify the same property, Git pauses and reports the affected layer while keeping your file valid and openable; resolve the conflict if needed, then run `git add -A && git commit`.
 
-### The forma command
+### `forma` CLI Reference
 
-| Command | What it does |
-|---|---|
-| `forma new poster.forma --size a3` | Makes a file. `--from event-poster-a3` starts from a template |
-| `forma log poster.forma` | Lists the history |
-| `forma diff poster.forma` | Says what changed since the last save |
-| `forma undo poster.forma ID` | Takes back one entry. Add `--preview` to look first |
-| `forma restore poster.forma ID` | Goes back to a version |
-| `forma checkpoint poster.forma "Final"` | Names the current version |
-| `forma check poster.forma` | Checks that the file reads and its locks were kept |
-| `forma print poster.forma -o poster.pdf` | Makes a print PDF |
+| Command | Description |
+| --- | --- |
+| `forma new poster.forma --size a3` | Creates a new design (`--from event-poster-a3` uses a template) |
+| `forma log poster.forma` | Lists edit history and entry IDs |
+| `forma diff poster.forma` | Summarizes changes since the last saved version |
+| `forma undo poster.forma ID` | Reverts a single entry (add `--preview` for a dry run) |
+| `forma restore poster.forma ID` | Restores the document to the state at `ID` |
+| `forma checkpoint poster.forma "Final"` | Creates a named checkpoint |
+| `forma check poster.forma` | Validates file integrity and lock compliance |
+| `forma print poster.forma -o poster.pdf` | Exports a print-ready PDF |
 
-`ID` is the code at the start of each line of `forma log`.
+`ID` corresponds to the identifier printed at the beginning of each line in `forma log`.
 
-## Outside AI agents
+## External AI Agents
 
-Claude Code and similar agents can edit `.forma` files directly, as they are text. `forma init` adds a skill that teaches them the format, design basics and print rules.
+Because `.forma` files are structured plain text, external coding agents such as Claude Code can inspect and edit them directly. Running `forma init` installs a companion skill documenting the file format, layout conventions, and print rules.
 
-## Work on Forma itself
+## Development
 
 ```sh
-bun run dev                  # the app in a browser, at http://localhost:1420
-bun run tauri dev            # the desktop app; needs Rust
+bun run dev                  # Run the web app at http://localhost:1420
+bun run tauri dev            # Run the desktop app (requires Rust)
 ```
 
-| Folder | What is in it |
-|---|---|
-| `packages/forma` | The file format, history, merging and locks |
-| `packages/core` | The editor's engine, and print export |
-| `packages/cli` | The commands |
-| `src` | The app's interface |
-| `desktop` | The desktop shell, in Rust |
-| `skills/praxis-forma` | What AI agents are taught |
+| Directory | Responsibility |
+| --- | --- |
+| `packages/forma` | `.forma` file format, history, property-level merging, and locks |
+| `packages/core` | Scene graph engine, rendering, and print PDF export |
+| `packages/cli` | `forma` command-line interface and Git merge driver |
+| `src` | Vue 3 application interface |
+| `desktop` | Tauri v2 desktop shell (Rust) |
+| `skills/praxis-forma` | Companion agent skill for `.forma` authoring |
 
-[SPEC.md](SPEC.md) is the plan, and [research.md](research.md) has the reasons for it.
+See [SPEC.md](SPEC.md) for the architecture specification and [research.md](research.md) for background notes.
 
-## Built on OpenPencil
+## Attribution
 
-Praxis Forma is a fork of [OpenPencil](https://github.com/open-pencil/open-pencil) by Danila Poyarkov and contributors, used under the [MIT licence](LICENSE). Its editor, renderer and file readers are theirs, and their README is in [docs/OPENPENCIL.md](docs/OPENPENCIL.md). Praxis Forma is not affiliated with or supported by OpenPencil.
+Praxis Forma is a fork of [OpenPencil](https://github.com/open-pencil/open-pencil) by Danila Poyarkov and contributors, licensed under the [MIT License](LICENSE). The underlying editor, renderer, and format readers originate from OpenPencil; see [docs/OPENPENCIL.md](docs/OPENPENCIL.md) for the upstream README. Praxis Forma is an independent project and is not affiliated with or endorsed by OpenPencil.
