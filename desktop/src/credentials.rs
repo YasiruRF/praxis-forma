@@ -32,6 +32,12 @@ pub struct CredentialError {
     message: &'static str,
 }
 
+impl CredentialError {
+    pub fn message(&self) -> &'static str {
+        self.message
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum CredentialErrorCode {
@@ -394,8 +400,8 @@ pub async fn credential_status(
     .map_err(|_| public_error(BackendError::Failed))?
 }
 
-async fn interactive_operation<T: Send + 'static>(
-    app: tauri::AppHandle,
+async fn interactive_operation<R: tauri::Runtime, T: Send + 'static>(
+    app: tauri::AppHandle<R>,
     operation: impl FnOnce() -> Result<T, CredentialError> + Send + 'static,
 ) -> Result<T, CredentialError> {
     let result =
@@ -408,16 +414,19 @@ async fn interactive_operation<T: Send + 'static>(
     result
 }
 
-/// A kept credential for the app's own use, or none where the store has none or is out of reach.
-pub(crate) fn stored(integration_id: &str, profile_id: &str, field: &str) -> Option<String> {
+/// A kept credential for the app's own use, surfacing backend failures and notifying settings.
+pub(crate) async fn stored<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    integration_id: &str,
+    profile_id: &str,
+    field: &str,
+) -> Result<Option<String>, CredentialError> {
     let reference = CredentialRef {
         integration_id: integration_id.to_owned(),
         profile_id: profile_id.to_owned(),
         field: field.to_owned(),
     };
-    credential_operation(true, move || read_with(&native_backend(), &reference))
-        .ok()
-        .flatten()
+    interactive_operation(app, move || read_with(&native_backend(), &reference)).await
 }
 
 #[tauri::command]

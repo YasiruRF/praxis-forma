@@ -93,6 +93,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn accepts_forma_file_associations() {
+        let tree = TempTree::new();
+        let design = tree.file("designs/poster.forma");
+        let resolved = file_association_path(&design).expect("a forma file");
+        assert_eq!(
+            open_paths_from_args(vec!["designs/poster.forma".to_owned()], tree.path()),
+            vec![resolved]
+        );
+    }
+
     #[cfg(windows)]
     #[test]
     fn resolves_a_windows_document_without_the_verbatim_prefix() {

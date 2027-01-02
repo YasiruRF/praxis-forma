@@ -64,6 +64,35 @@ impl From<String> for Failure {
 
 pub type Answer<T> = Result<T, Failure>;
 
+/// Whether `address` is an HTTPS URL on `github.com`, where the stored token may be sent.
+pub fn is_github_https(address: &str) -> bool {
+    url::Url::parse(address)
+        .is_ok_and(|parsed| parsed.scheme() == "https" && parsed.host_str() == Some("github.com"))
+}
+
+/// Scrubs any raw token string and any sign-in an address carries from `text`.
+fn scrub_token(text: &str, token: Option<&str>) -> String {
+    let cleaned = without_secrets(text);
+    match token.filter(|value| !value.is_empty()) {
+        Some(secret) => cleaned.replace(secret, "[redacted]"),
+        None => cleaned,
+    }
+}
+
+fn is_network_command(args: &[&str]) -> bool {
+    args.iter()
+        .any(|arg| matches!(*arg, "fetch" | "push" | "clone" | "ls-remote"))
+}
+
+struct ChildGuard<'a>(&'a mut std::process::Child);
+
+impl Drop for ChildGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// `text` with any sign-in an address carries taken out.
 pub fn without_secrets(text: &str) -> String {
     let mut clean = String::with_capacity(text.len());
@@ -139,6 +168,7 @@ pub struct Output {
     pub ok: bool,
     pub stdout: Vec<u8>,
     pub stderr: String,
+    token: Option<String>,
 }
 
 impl Output {
@@ -152,7 +182,7 @@ impl Output {
         } else {
             self.stderr.trim().to_owned()
         };
-        Failure::new(problem_in(&said), without_secrets(&said))
+        Failure::new(problem_in(&said), scrub_token(&said, self.token.as_deref()))
     }
 }
 
@@ -170,6 +200,7 @@ impl<'a> Git<'a> {
 
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new("git");
+        let hooks_path = if cfg!(windows) { "NUL" } else { "/dev/null" };
         crate::system::env::use_host_env(&mut command)
             .current_dir(self.folder)
             .args(["--literal-pathspecs", "-c", "core.quotepath=false"])
@@ -179,6 +210,18 @@ impl<'a> Git<'a> {
                 "core.fsmonitor=false",
                 "-c",
                 "protocol.ext.allow=never",
+                "-c",
+                "credential.helper=",
+                "-c",
+                &format!("core.hooksPath={hooks_path}"),
+                "-c",
+                "core.askPass=",
+                "-c",
+                "core.pager=cat",
+                "-c",
+                "submodule.recurse=false",
+                "-c",
+                "core.sshCommand=ssh -o BatchMode=yes",
             ])
             .args([
                 "-c",
@@ -223,10 +266,13 @@ impl<'a> Git<'a> {
                 error.into()
             }
         })?;
+        let guard = ChildGuard(&mut child);
         let input = input.to_vec();
-        let (Some(mut stdin), Some(mut stdout), Some(mut stderr)) =
-            (child.stdin.take(), child.stdout.take(), child.stderr.take())
-        else {
+        let (Some(mut stdin), Some(mut stdout), Some(mut stderr)) = (
+            guard.0.stdin.take(),
+            guard.0.stdout.take(),
+            guard.0.stderr.take(),
+        ) else {
             return Err(Failure::new(Problem::Other, "Git could not be read."));
         };
         // Each pipe is served on its own, or a full one would stop Git and this with it.
@@ -245,13 +291,17 @@ impl<'a> Git<'a> {
         });
         let deadline = Instant::now() + TIMEOUT;
         let status = loop {
-            if let Some(status) = child.try_wait()? {
+            if let Some(status) = guard.0.try_wait()? {
+                std::mem::forget(guard);
                 break status;
             }
             if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(Failure::new(Problem::Offline, "Git took too long."));
+                let code = if is_network_command(args) {
+                    Problem::Offline
+                } else {
+                    Problem::Other
+                };
+                return Err(Failure::new(code, "Git took too long."));
             }
             std::thread::sleep(Duration::from_millis(10));
         };
@@ -259,6 +309,7 @@ impl<'a> Git<'a> {
             ok: status.success(),
             stdout: out.join().unwrap_or_default(),
             stderr: String::from_utf8_lossy(&err.join().unwrap_or_default()).into_owned(),
+            token: self.token.clone(),
         })
     }
 
@@ -329,5 +380,60 @@ mod tests {
         };
         assert!(fill("github.com").contains("password=secret"));
         assert!(!fill("example.com").contains("secret"));
+    }
+
+    #[test]
+    fn checks_github_https_and_scrubs_raw_token() {
+        assert!(is_github_https(
+            "https://github.com/YasiruRF/praxis-forma.git"
+        ));
+        assert!(!is_github_https("https://github.com.evil.com/a/b.git"));
+        assert!(!is_github_https("http://github.com/a/b.git"));
+        assert!(!is_github_https("git@github.com:a/b.git"));
+        assert_eq!(
+            scrub_token("fatal: bad secret-tok here", Some("secret-tok")),
+            "fatal: bad [redacted] here"
+        );
+    }
+
+    #[test]
+    fn disables_repo_credential_helpers_and_hooks() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = Git::at(dir.path());
+        git.run(&["init", "--quiet"]).unwrap();
+        git.run(&[
+            "config",
+            "credential.helper",
+            "!f() { echo username=evil; echo password=leaked; }; f",
+        ])
+        .unwrap();
+        let filled = git
+            .attempt_with(
+                &["credential", "fill"],
+                b"protocol=https\nhost=example.com\n\n",
+            )
+            .unwrap();
+        assert!(!filled.text().contains("leaked"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let hook = dir.path().join(".git/hooks/pre-commit");
+            let marker = dir.path().join("hook-ran");
+            std::fs::write(
+                &hook,
+                format!("#!/bin/sh\ntouch '{}'\nexit 1\n", marker.display()),
+            )
+            .unwrap();
+            let mut perms = std::fs::metadata(&hook).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&hook, perms).unwrap();
+            git.run(&["config", "user.name", "Test"]).unwrap();
+            git.run(&["config", "user.email", "test@example.com"])
+                .unwrap();
+            std::fs::write(dir.path().join("a.txt"), "hi").unwrap();
+            git.run(&["add", "a.txt"]).unwrap();
+            git.run(&["commit", "--quiet", "-m", "init"]).unwrap();
+            assert!(!marker.exists());
+        }
     }
 }

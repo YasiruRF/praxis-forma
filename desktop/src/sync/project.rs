@@ -16,10 +16,18 @@ const ATTRIBUTES: [&str; 2] = [
 const MAX_FILES: usize = 5000;
 const MIN_GIT: (u32, u32) = (2, 26);
 
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FileState {
+    New,
+    Changed,
+    Deleted,
+}
+
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct ChangedFile {
     pub path: String,
-    pub state: &'static str,
+    pub state: FileState,
 }
 
 #[derive(Debug, Serialize)]
@@ -164,6 +172,25 @@ fn inside(path: &str) -> Answer<&str> {
     }
 }
 
+/// Refuses symlinks on any path component inside `root`.
+fn reject_symlinks(root: &Path, relative: &Path) -> Answer<()> {
+    let mut at = root.to_path_buf();
+    for part in relative.components() {
+        at.push(part);
+        if std::fs::symlink_metadata(&at).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(Failure::from(format!("{} is a link", relative.display())));
+        }
+    }
+    Ok(())
+}
+
+fn valid_remote(name: &str) -> Answer<String> {
+    if name.is_empty() || name.starts_with('-') || name.chars().any(char::is_control) {
+        return Err(Failure::from(format!("invalid remote name: {name}")));
+    }
+    Ok(name.to_owned())
+}
+
 impl<'a> Project<'a> {
     pub fn open(root: &'a Path, token: Option<String>) -> Self {
         Self {
@@ -181,17 +208,20 @@ impl<'a> Project<'a> {
         if let Some(branch) = self.branch()? {
             let key = format!("branch.{branch}.remote");
             if let Some(name) = self.git.ask(&["config", &key])?.filter(|name| name != ".") {
-                return Ok(Some(name));
+                return valid_remote(&name).map(Some);
             }
         }
         let names = self.git.run(&["remote"])?.text();
         let named = names.lines().find(|name| *name == "origin");
-        Ok(named.or_else(|| names.lines().next()).map(str::to_owned))
+        match named.or_else(|| names.lines().next()) {
+            Some(name) => valid_remote(name).map(Some),
+            None => Ok(None),
+        }
     }
 
     pub fn address(&self) -> Answer<Option<String>> {
         match self.remote()? {
-            Some(remote) => self.git.ask(&["remote", "get-url", &remote]),
+            Some(remote) => self.git.ask(&["remote", "get-url", "--", &remote]),
             None => Ok(None),
         }
     }
@@ -248,10 +278,10 @@ impl<'a> Project<'a> {
             .filter_map(|entry| {
                 let (mark, path) = (entry.get(..2)?, entry.get(3..)?);
                 let state = match mark {
-                    "??" => "new",
-                    _ if mark.contains('D') => "deleted",
-                    _ if mark.contains('A') => "new",
-                    _ => "changed",
+                    "??" => FileState::New,
+                    _ if mark.contains('D') => FileState::Deleted,
+                    _ if mark.contains('A') => FileState::New,
+                    _ => FileState::Changed,
                 };
                 Some(ChangedFile {
                     path: path.to_owned(),
@@ -278,8 +308,20 @@ impl<'a> Project<'a> {
 
     /// Who commits from this copy are by.
     pub fn sign(&self, name: &str, email: &str) -> Answer<()> {
-        self.git.run(&["config", "user.name", name])?;
-        self.git.run(&["config", "user.email", email])?;
+        if name.is_empty()
+            || email.is_empty()
+            || name.chars().any(char::is_control)
+            || email.chars().any(char::is_control)
+        {
+            return Err(Failure::new(
+                Problem::Identity,
+                "Enter a valid name and email.",
+            ));
+        }
+        self.git
+            .run(&["config", "--local", "--", "user.name", name])?;
+        self.git
+            .run(&["config", "--local", "--", "user.email", email])?;
         Ok(())
     }
 
@@ -312,6 +354,7 @@ impl<'a> Project<'a> {
 
     /// Notes how Git treats designs, for everyone's copy. True when that changed the file.
     fn note_attributes(&self) -> Answer<bool> {
+        reject_symlinks(self.root, Path::new(".gitattributes"))?;
         let path = self.root.join(".gitattributes");
         let before = match std::fs::read_to_string(&path) {
             Ok(text) => text,
@@ -356,11 +399,9 @@ impl<'a> Project<'a> {
         self.git
             .run_with(&["add", "--all", from_list[0], from_list[1]], &list)?;
         // Already staged and since put back as it was, a file leaves nothing to commit.
-        let staged = self.git.run(&["diff", "--cached", "--name-only", "-z"]);
-        if let Ok(staged) = staged {
-            if !entries(&staged.stdout).any(|path| names.contains(path.as_str())) {
-                return Ok(());
-            }
+        let staged = self.git.run(&["diff", "--cached", "--name-only", "-z"])?;
+        if !entries(&staged.stdout).any(|path| names.contains(path.as_str())) {
+            return Ok(());
         }
         self.git.run_with(
             &[
@@ -381,7 +422,8 @@ impl<'a> Project<'a> {
         let Some(remote) = self.remote()? else {
             return Ok(());
         };
-        self.git.run(&["fetch", "--quiet", "--prune", &remote])?;
+        self.git
+            .run(&["fetch", "--quiet", "--prune", "--", &remote])?;
         Ok(())
     }
 
@@ -499,7 +541,7 @@ impl<'a> Project<'a> {
         match self.finish_merge(merged, choices) {
             Ok(undecided) if undecided.is_empty() => Ok(undecided),
             stopped => {
-                self.git.run(&["merge", "--abort"])?;
+                let _ = self.git.run(&["merge", "--abort"]);
                 stopped
             }
         }
@@ -511,12 +553,11 @@ impl<'a> Project<'a> {
         choices: &BTreeMap<String, Side>,
     ) -> Answer<Vec<Undecided>> {
         for Merged { path, text, .. } in merged {
-            let file = self.root.join(inside(path)?);
-            if std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.file_type().is_symlink()) {
-                return Err(Failure::from(format!("{path} is a link")));
-            }
+            let safe = inside(path)?;
+            reject_symlinks(self.root, Path::new(safe))?;
+            let file = self.root.join(safe);
             std::fs::write(file, text)?;
-            self.git.run(&["add", "--", path])?;
+            self.git.run(&["add", "--", safe])?;
         }
         let mut undecided = Vec::new();
         for (path, [ours, theirs]) in self.unmerged()? {
@@ -586,7 +627,7 @@ impl<'a> Project<'a> {
         }
         let refspec = format!("HEAD:refs/heads/{name}");
         self.git
-            .run(&["push", "--quiet", "--set-upstream", &remote, &refspec])?;
+            .run(&["push", "--quiet", "--set-upstream", "--", &remote, &refspec])?;
         Ok(())
     }
 
@@ -629,7 +670,9 @@ fn design_id(text: &str) -> Option<String> {
 /// A GitHub address as people paste it, or any other Git address that names a computer.
 pub fn read_address(text: &str) -> Answer<String> {
     let text = text.trim().trim_end_matches('/');
-    let plain = !text.is_empty() && !text.chars().any(|c| c.is_whitespace() || c.is_control());
+    let plain = !text.is_empty()
+        && !text.contains('\\')
+        && !text.chars().any(|c| c.is_whitespace() || c.is_control());
     let part = |name: &str| {
         !name.is_empty()
             && !name.starts_with(['-', '.'])
@@ -659,11 +702,18 @@ pub fn read_address(text: &str) -> Answer<String> {
     } else if plain && text.starts_with("https://") && text.len() > 12 {
         return Ok(text.to_owned());
     } else if plain {
-        let host = text.strip_prefix("ssh://").or_else(|| {
-            let (who, path) = text.split_once(':')?;
-            (who.contains('@') && !path.is_empty()).then_some(who)
-        });
-        if host.is_some_and(|host| !host.is_empty() && !host.starts_with('-')) {
+        let host = if let Some(rest) = text.strip_prefix("ssh://") {
+            let authority = rest.split('/').next().unwrap_or("");
+            let host = authority.rsplit('@').next().unwrap_or("");
+            (!host.is_empty() && !host.starts_with('-')).then_some(host)
+        } else if let Some((who, path)) = text.split_once(':') {
+            let host = who.rsplit('@').next().unwrap_or("");
+            (who.contains('@') && !path.is_empty() && !host.is_empty() && !host.starts_with('-'))
+                .then_some(host)
+        } else {
+            None
+        };
+        if host.is_some() {
             return Ok(text.to_owned());
         }
     }
@@ -675,11 +725,18 @@ pub fn read_address(text: &str) -> Answer<String> {
 
 /// Copies a repository into a new folder inside `parent`.
 pub fn clone(parent: &Path, address: &str, token: Option<String>) -> Answer<PathBuf> {
-    let name = address
+    let without_query = address.split(['?', '#']).next().unwrap_or(address);
+    let name = without_query
         .rsplit(['/', ':'])
         .next()
         .map(|name| name.strip_suffix(".git").unwrap_or(name))
-        .filter(|name| !name.is_empty() && !name.starts_with(['.', '-']))
+        .filter(|name| {
+            !name.is_empty()
+                && !name.starts_with(['.', '-'])
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        })
         .ok_or_else(|| Failure::from("the address names no project".to_owned()))?;
     let folder = parent.join(name);
     if folder.exists() {

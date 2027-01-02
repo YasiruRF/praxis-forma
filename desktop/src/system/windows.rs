@@ -2,7 +2,8 @@
 //! its capability, so a page that could open one under any label could take another window's
 //! permissions.
 
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use crate::capabilities::DesktopCapabilities;
+use tauri::{AppHandle, Manager, Runtime, State, WebviewUrl, WebviewWindowBuilder};
 
 /// The Software Update window's label, which `desktop/capabilities/updater.json` names.
 const UPDATER: &str = "updater";
@@ -14,8 +15,12 @@ const UPDATER_SIZE: (f64, f64) = (560.0, 520.0);
 pub async fn open_updater_window<R: Runtime>(
     app: AppHandle<R>,
     webview: tauri::Webview<R>,
+    capabilities: State<'_, DesktopCapabilities>,
     title: String,
 ) -> Result<(), String> {
+    if !capabilities.self_update {
+        return Err("This build does not update itself".to_owned());
+    }
     if webview.label() != "main" {
         return Err("Only the editor opens the Software Update window.".to_owned());
     }

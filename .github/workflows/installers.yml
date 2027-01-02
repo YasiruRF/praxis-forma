@@ -1,6 +1,7 @@
 name: Installers
 
-# Run it from the Actions tab, or push a tag such as v0.1.0. The installers are under the run's Artifacts.
+# Run it from the Actions tab, or push a tag such as v0.19.0.
+# On v* tags, builds signed updater bundles, generates latest.json, and publishes a GitHub Release.
 on:
   workflow_dispatch:
   push:
@@ -18,7 +19,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest, bundles: nsis }
-          - { name: macOS, os: macos-latest, bundles: dmg }
+          - { name: macOS, os: macos-latest, bundles: 'app,dmg' }
           - { name: Linux, os: ubuntu-22.04, bundles: 'deb,appimage' }
     env:
       FORMA_PREBUILT_WASM: '1'
@@ -29,6 +30,17 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
+      - name: Verify release tag matches manifest versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          CONF_VER="$(bun -e "console.log(JSON.parse(await Bun.file('desktop/tauri.conf.json').text()).version)")"
+          CARGO_VER="$(bun -e "const m = (await Bun.file('desktop/Cargo.toml').text()).match(/^version\s*=\s*\"([^\"]+)\"/m); console.log(m?.[1] ?? '')")"
+          if [ "$TAG_VER" != "$CONF_VER" ] || [ "$TAG_VER" != "$CARGO_VER" ]; then
+            echo "Version mismatch: tag=$TAG_VER tauri.conf.json=$CONF_VER Cargo.toml=$CARGO_VER" >&2
+            exit 1
+          fi
       - name: Install Linux libraries
         if: runner.os == 'Linux'
         run: |
@@ -40,17 +52,94 @@ jobs:
         run: bun scripts/forma-setup.ts
       - name: Build the installer
         shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           bun run generate:icons --target desktop
           bun run generate:tauri-menu
           bunx vite build
-          bunx tauri build --bundles ${{ matrix.bundles }} --config '{"build":{"beforeBuildCommand":""},"bundle":{"createUpdaterArtifacts":false}}'
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            CREATE_UPDATER=true
+          else
+            CREATE_UPDATER=false
+          fi
+          bunx tauri build --bundles ${{ matrix.bundles }} --config "{\"build\":{\"beforeBuildCommand\":\"\"},\"bundle\":{\"createUpdaterArtifacts\":${CREATE_UPDATER}}}"
       - uses: actions/upload-artifact@v4
         with:
           name: Praxis-Forma-${{ matrix.name }}
           path: |
             target/release/bundle/**/*.exe
+            target/release/bundle/**/*.exe.sig
             target/release/bundle/**/*.dmg
+            target/release/bundle/**/*.app.tar.gz
+            target/release/bundle/**/*.app.tar.gz.sig
             target/release/bundle/**/*.deb
             target/release/bundle/**/*.AppImage
+            target/release/bundle/**/*.AppImage.sig
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Collect release assets and generate latest.json
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          find artifacts -type f \( -name '*.exe' -o -name '*.exe.sig' -o -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.AppImage.sig' \) -exec cp -f {} dist-release/ \;
+          bun -e "
+            import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+            import { join } from 'node:path';
+            const tag = process.env.GITHUB_REF_NAME;
+            const version = tag.replace(/^v/, '');
+            const base = 'https://github.com/' + process.env.GITHUB_REPOSITORY + '/releases/download/' + tag;
+            const files = readdirSync('dist-release');
+            const find = (re) => files.find((f) => re.test(f));
+            const entry = (name) => {
+              if (!name || !existsSync(join('dist-release', name + '.sig'))) return null;
+              return {
+                signature: readFileSync(join('dist-release', name + '.sig'), 'utf8').trim(),
+                url: base + '/' + encodeURIComponent(name)
+              };
+            };
+            const platforms = {};
+            const appimage = entry(find(/\.AppImage$/));
+            if (appimage) {
+              platforms['linux-x86_64'] = appimage;
+              platforms['linux-x86_64-appimage'] = appimage;
+            }
+            const win = entry(find(/-setup\.exe$/) ?? find(/\.exe$/));
+            if (win) {
+              platforms['windows-x86_64'] = win;
+              platforms['windows-x86_64-nsis'] = win;
+            }
+            const mac = entry(find(/\.app\.tar\.gz$/));
+            if (mac) {
+              platforms['darwin-aarch64'] = mac;
+            }
+            if (Object.keys(platforms).length > 0) {
+              const latest = { version, notes: 'Praxis Forma ' + tag, pub_date: new Date().toISOString(), platforms };
+              writeFileSync('dist-release/latest.json', JSON.stringify(latest, null, 2) + '\n');
+            }
+          "
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist-release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist-release/* --title "Praxis Forma $GITHUB_REF_NAME" --generate-notes
+          fi

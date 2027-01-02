@@ -18,9 +18,9 @@ use url::Url;
 use crate::capabilities::DesktopCapabilities;
 
 const STABLE_FEED: &str =
-    "https://github.com/open-pencil/open-pencil/releases/latest/download/latest.json";
+    "https://github.com/YasiruRF/praxis-forma/releases/latest/download/latest.json";
 const NIGHTLY_FEED: &str =
-    "https://github.com/open-pencil/open-pencil/releases/download/nightly/latest.json";
+    "https://github.com/YasiruRF/praxis-forma/releases/download/nightly/latest.json";
 /// How long the feed request may take. The plugin sets no timeout of its own, so a request that
 /// connects and never answers would keep the Software Update window checking forever. Downloads
 /// are not covered: the plugin gives the update it returns no timeout.
@@ -179,5 +179,16 @@ mod tests {
             &version("0.17.0-beta.5"),
             &version("0.17.0-nightly.20261116")
         ));
+    }
+
+    #[test]
+    fn feeds_point_to_praxis_forma() {
+        for feed in [UpdateChannel::Stable.feed(), UpdateChannel::Nightly.feed()] {
+            assert!(
+                feed.starts_with("https://github.com/YasiruRF/praxis-forma/"),
+                "{feed}"
+            );
+            assert!(!feed.contains("open-pencil"), "{feed}");
+        }
     }
 }

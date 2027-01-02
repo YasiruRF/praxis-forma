@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The store text every Linux package reads: the .deb and .rpm install it, and packaging/ reads it from there. -->
+<component type="desktop-application">
+  <id>com.praxis.forma</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Praxis Forma</name>
+  <summary>Design workspace where your team and AI edit the same file with full history</summary>
+  <developer id="com.praxis">
+    <name>Praxis Forma contributors</name>
+  </developer>
+  <!-- One line per paragraph: stores keep line breaks inside a paragraph. -->
+  <description>
+    <p>Praxis Forma is a design editor for posters, flyers, social posts, slides, and interfaces. It opens and saves .forma and Figma .fig files, supports layer-by-layer Git merging, AI layer locks, and press-ready CMYK PDF export.</p>
+    <p>AI can edit the canvas and review designs with your own API keys. Files stay on your computer unless you share them.</p>
+  </description>
+  <launchable type="desktop-id">praxis-forma.desktop</launchable>
+  <icon type="stock">praxis-forma</icon>
+  <url type="homepage">https://github.com/YasiruRF/praxis-forma</url>
+  <url type="bugtracker">https://github.com/YasiruRF/praxis-forma/issues</url>
+  <url type="vcs-browser">https://github.com/YasiruRF/praxis-forma</url>
+  <update_contact>https://github.com/YasiruRF/praxis-forma/issues</update_contact>
+  <categories>
+    <category>Graphics</category>
+  </categories>
+  <keywords>
+    <keyword>design</keyword>
+    <keyword>forma</keyword>
+    <keyword>figma</keyword>
+    <keyword>print</keyword>
+  </keywords>
+  <provides>
+    <mediatype>application/x-forma+json</mediatype>
+    <mediatype>application/x-figma</mediatype>
+    <mediatype>application/x-pencil-pen</mediatype>
+  </provides>
+  <content_rating type="oars-1.1" />
+</component>

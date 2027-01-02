@@ -185,7 +185,7 @@ pub fn consent(roots: &[Directory], mime_type: Option<&str>, tool: &str, path: &
 
 /// The documents the editor saves, by kind (`DOCUMENT_EXTENSIONS` in
 /// `packages/core/src/io/formats.ts`).
-const SAVED_DOCUMENTS: &[&str] = &["fig", "jam", "deck"];
+const SAVED_DOCUMENTS: &[&str] = &["forma", "fig", "jam", "deck"];
 
 /// The documents the desktop app opens: those it saves and the files it is associated with
 /// (`fileAssociations` in `desktop/tauri.conf.json`).
@@ -430,6 +430,18 @@ mod tests {
         symlink(&outside, root.join("link")).unwrap();
         symlink(outside.join("missing.fig"), root.join("dangling.fig")).unwrap();
         let roots = [directory(&root, true)];
+        for tool in [
+            "open_document",
+            "save_document",
+            "create_document",
+            "close_document",
+        ] {
+            let file = root.join("poster.forma");
+            if tool == "open_document" {
+                fs::write(&file, "{}").unwrap();
+            }
+            assert_eq!(consent(&roots, None, tool, &file), Consent::Allow, "{tool}");
+        }
         for path in ["link/old.fig", "link/new/deep.fig", "dangling.fig"] {
             assert_eq!(
                 consent(&roots, None, "save_document", &root.join(path)),

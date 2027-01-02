@@ -122,19 +122,19 @@
     "linux": {
       "appimage": {
         "files": {
-          "/usr/share/metainfo/net.dannote.open-pencil.metainfo.xml": "linux/net.dannote.open-pencil.metainfo.xml"
+          "/usr/share/metainfo/com.praxis.forma.metainfo.xml": "linux/com.praxis.forma.metainfo.xml"
         }
       },
       "deb": {
         "desktopTemplate": "linux/main.desktop",
         "files": {
-          "/usr/share/metainfo/net.dannote.open-pencil.metainfo.xml": "linux/net.dannote.open-pencil.metainfo.xml"
+          "/usr/share/metainfo/com.praxis.forma.metainfo.xml": "linux/com.praxis.forma.metainfo.xml"
         }
       },
       "rpm": {
         "desktopTemplate": "linux/main.desktop",
         "files": {
-          "/usr/share/metainfo/net.dannote.open-pencil.metainfo.xml": "linux/net.dannote.open-pencil.metainfo.xml"
+          "/usr/share/metainfo/com.praxis.forma.metainfo.xml": "linux/com.praxis.forma.metainfo.xml"
         }
       }
     },
@@ -150,7 +150,7 @@
       "desktop": { "schemes": ["openpencil"] }
     },
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU4QzBCRjBFNzhFNEVEMDEKUldRQjdlUjREci9BV0hLaEJPeG5tRXdsWkhQWFdEa0VxcEtNR1o1S2VJeGlKU1VDTldQTi9wYncK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMzRkU1NzEyMUQ2MDc4QzcKUldUSGVHQWRFbGYrdy90K1kxVlJvTlZNZ1ZRNTVkRGV5OHVjUEVmQ0FNWHJJSWJQenZiZGM2MjIK",
       "requireSignedVersion": true,
       "endpoints": [
         "https://github.com/YasiruRF/praxis-forma/releases/latest/download/latest.json"

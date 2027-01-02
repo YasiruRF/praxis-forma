@@ -26,6 +26,8 @@ const OTHER_ASSET_EXTENSIONS: &[&str] =
 #[derive(Default)]
 pub struct FileGrants {
     paths: Mutex<Vec<String>>,
+    /// Suppresses per-path disk writes while `allow_files` adds a batch.
+    batching: Mutex<bool>,
 }
 
 fn grants_file<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
@@ -60,6 +62,9 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>) {
         let grants = handle.state::<FileGrants>();
         let mut paths = grants.paths.lock();
         if !remember(&mut paths, path.to_string_lossy().into_owned()) {
+            return;
+        }
+        if *grants.batching.lock() {
             return;
         }
         if let (Some(file), Ok(json)) = (grants_file(&handle), serde_json::to_vec(&*paths)) {
@@ -109,6 +114,37 @@ pub(crate) fn granted<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(),
     } else {
         Err(format!("forbidden path: {}", path.display()))
     }
+}
+
+/// Like `granted`, but refuses directories so document commands cannot escape to `path.parent()`.
+pub(crate) fn granted_file<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), String> {
+    granted(app, path)?;
+    if path.is_file() {
+        Ok(())
+    } else {
+        Err(format!("the document is not a file: {}", path.display()))
+    }
+}
+
+/// Grants a batch of files and writes `file-grants.json` once at the end.
+pub(crate) fn allow_files<R: Runtime>(app: &AppHandle<R>, files: &[PathBuf]) -> Result<(), String> {
+    let grants = app.state::<FileGrants>();
+    *grants.batching.lock() = true;
+    let mut result = Ok(());
+    for file in files {
+        if let Err(error) = app.fs_scope().allow_file(file) {
+            result = Err(error.to_string());
+            break;
+        }
+    }
+    *grants.batching.lock() = false;
+    let paths = grants.paths.lock();
+    if let (Some(file), Ok(json)) = (grants_file(app), serde_json::to_vec(&*paths)) {
+        if let Err(error) = keep(&file, &json) {
+            eprintln!("[grants] could not keep the file grants: {error}");
+        }
+    }
+    result
 }
 
 /// Gives the editor a file, as the Open dialog would, for native tests that cannot answer one.

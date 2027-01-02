@@ -1,7 +1,8 @@
 //! Two copies of one project and the repository between them, on real Git.
 
 use super::project::{
-    clone, designs, locate, read_address, root_of, ChangedFile, Merged, Project, Side, Undecided,
+    clone, designs, locate, read_address, root_of, ChangedFile, FileState, Merged, Project, Side,
+    Undecided,
 };
 use super::{git::Git, git::Problem, own_folder};
 use std::collections::BTreeMap;
@@ -211,7 +212,7 @@ fn commits_only_the_files_named() {
     let left = project.status().unwrap().files;
     let file = |path: &str| ChangedFile {
         path: path.to_owned(),
-        state: "new",
+        state: FileState::New,
     };
     assert_eq!(left, [file("staged.txt"), file(".env")]);
     for path in ["../x", ".git/config", "a/../../x", "/etc/passwd", "C:/x"] {
@@ -287,8 +288,40 @@ fn reads_addresses_as_people_paste_them() {
         "file:///x",
         "a b/c",
         "a",
+        "https://evil.example/a/x\\..\\..\\out",
+        "ssh://user@-oProxyCommand=evil/repo",
+        "user@-oProxyCommand=evil:repo",
     ] {
         assert!(read_address(text).is_err(), "{text}");
+    }
+}
+
+#[test]
+fn rejects_option_like_sign_values_and_remotes_and_symlinks() {
+    let team = team("hardened");
+    let (ada, _) = team.both();
+    let project = Project::open(&ada, None);
+    assert!(project.sign("Ada\n", "ada@example.com").is_err());
+    assert!(project.sign("", "ada@example.com").is_err());
+    assert!(project.sign("--unset", "ada@example.com").is_ok());
+    // Must stay local config, never unsetting or passing options.
+    assert_eq!(
+        Git::at(&ada)
+            .ask(&["config", "--local", "user.name"])
+            .unwrap()
+            .as_deref(),
+        Some("--unset")
+    );
+    assert!(clone(&team.folder, "https://evil.example/a/x\\..\\out", None).is_err());
+    #[cfg(unix)]
+    {
+        let outside = team.folder.join("outside.txt");
+        std::fs::write(&outside, "keep").unwrap();
+        let attr = ada.join(".gitattributes");
+        let _ = std::fs::remove_file(&attr);
+        std::os::unix::fs::symlink(&outside, &attr).unwrap();
+        assert!(project.commit(&["a.forma".to_owned()], "test").is_err());
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep");
     }
 }
 

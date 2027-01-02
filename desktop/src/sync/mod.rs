@@ -10,11 +10,10 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, Runtime, State, Webview};
-use tauri_plugin_fs::FsExt;
 
 use crate::capabilities::DesktopCapabilities;
-use crate::files::grants::{from_editor, granted};
-use git::{Answer, Failure, Problem};
+use crate::files::grants::{allow_files, from_editor, granted, granted_file};
+use git::{is_github_https, Answer, Failure, Problem};
 use project::{read_address, root_of, Incoming, Merged, Project, Side, Status, Undecided};
 
 /// Runs `work` off the main thread, for the editor and a document it was given.
@@ -25,7 +24,7 @@ async fn on_document<R: Runtime, T: Send + 'static>(
     work: impl FnOnce(&Path) -> Answer<T> + Send + 'static,
 ) -> Answer<T> {
     from_editor(webview.label())?;
-    granted(app, &document)?;
+    granted_file(app, &document)?;
     may_run(&app.state::<DesktopCapabilities>())?;
     background(move || work(&document)).await
 }
@@ -54,8 +53,17 @@ fn root(document: &Path) -> Answer<PathBuf> {
         .ok_or_else(|| Failure::new(Problem::NoRepository, "This folder is not on GitHub yet."))
 }
 
-fn token() -> Option<String> {
-    crate::credentials::stored("github", "default", "token")
+/// Reads the stored GitHub token only when `address` is an HTTPS `github.com` remote.
+async fn github_token_for<R: Runtime>(
+    app: &AppHandle<R>,
+    address: Option<&str>,
+) -> Answer<Option<String>> {
+    if !address.is_some_and(is_github_https) {
+        return Ok(None);
+    }
+    crate::credentials::stored(app.clone(), "github", "default", "token")
+        .await
+        .map_err(|error| Failure::new(Problem::SignIn, error.message()))
 }
 
 #[tauri::command]
@@ -128,9 +136,19 @@ pub async fn sync_fetch<R: Runtime>(
     webview: Webview<R>,
     document: PathBuf,
 ) -> Answer<Incoming> {
-    on_document(&app, &webview, document, |document| {
-        let root = root(document)?;
-        let project = Project::open(&root, token());
+    from_editor(webview.label())?;
+    granted_file(&app, &document)?;
+    may_run(&app.state::<DesktopCapabilities>())?;
+    let doc_for_url = document.clone();
+    let (repo_root, address) = background(move || {
+        let root = root(&doc_for_url)?;
+        let address = Project::open(&root, None).address()?;
+        Ok((root, address))
+    })
+    .await?;
+    let token = github_token_for(&app, address.as_deref()).await?;
+    background(move || {
+        let project = Project::open(&repo_root, token);
         project.fetch()?;
         project.incoming()
     })
@@ -159,10 +177,18 @@ pub async fn sync_push<R: Runtime>(
     webview: Webview<R>,
     document: PathBuf,
 ) -> Answer<()> {
-    on_document(&app, &webview, document, |document| {
-        Project::open(&root(document)?, token()).push()
+    from_editor(webview.label())?;
+    granted_file(&app, &document)?;
+    may_run(&app.state::<DesktopCapabilities>())?;
+    let doc_for_url = document.clone();
+    let (repo_root, address) = background(move || {
+        let root = root(&doc_for_url)?;
+        let address = Project::open(&root, None).address()?;
+        Ok((root, address))
     })
-    .await
+    .await?;
+    let token = github_token_for(&app, address.as_deref()).await?;
+    background(move || Project::open(&repo_root, token).push()).await
 }
 
 /// Ties the document's folder to a repository on GitHub.
@@ -173,6 +199,11 @@ pub async fn sync_connect<R: Runtime>(
     document: PathBuf,
     address: String,
 ) -> Answer<()> {
+    from_editor(webview.label())?;
+    granted_file(&app, &document)?;
+    may_run(&app.state::<DesktopCapabilities>())?;
+    let address = read_address(&address)?;
+    let token = github_token_for(&app, Some(&address)).await?;
     let paths = app.path();
     let shared: Vec<PathBuf> = [
         paths.home_dir(),
@@ -184,14 +215,13 @@ pub async fn sync_connect<R: Runtime>(
     .into_iter()
     .flatten()
     .collect();
-    on_document(&app, &webview, document, move |document| {
-        let address = read_address(&address)?;
-        let found = root_of(document)?;
+    background(move || {
+        let found = root_of(&document)?;
         if found.is_none() {
-            own_folder(document, &shared)?;
+            own_folder(&document, &shared)?;
         }
-        let folder = found.unwrap_or_else(|| document.parent().unwrap_or(document).to_path_buf());
-        Project::open(&folder, token()).connect(&address)
+        let folder = found.unwrap_or_else(|| document.parent().unwrap_or(&document).to_path_buf());
+        Project::open(&folder, token).connect(&address)
     })
     .await
 }
@@ -199,7 +229,14 @@ pub async fn sync_connect<R: Runtime>(
 /// Refuses to put a folder that holds everything of someone's on GitHub.
 fn own_folder(document: &Path, shared: &[PathBuf]) -> Answer<()> {
     let folder = document.parent().unwrap_or(document);
-    if folder.parent().is_none() || shared.iter().any(|place| place == folder) {
+    let canonical_folder = folder
+        .canonicalize()
+        .unwrap_or_else(|_| folder.to_path_buf());
+    let is_shared = shared.iter().any(|place| {
+        let canonical_place = place.canonicalize().unwrap_or_else(|_| place.clone());
+        canonical_place == canonical_folder
+    });
+    if folder.parent().is_none() || is_shared {
         return Err(Failure::new(
             Problem::Other,
             "This design is in a folder you use for everything. Save it into a folder of its own \
@@ -225,17 +262,18 @@ pub async fn sync_clone<R: Runtime>(
 ) -> Answer<Copied> {
     from_editor(webview.label())?;
     granted(&app, &parent)?;
+    if !parent.is_dir() {
+        return Err(Failure::from("the chosen place is not a folder".to_owned()));
+    }
     may_run(&app.state::<DesktopCapabilities>())?;
+    let address = read_address(&address)?;
+    let token = github_token_for(&app, Some(&address)).await?;
     let copied = background(move || {
-        let folder = project::clone(&parent, &read_address(&address)?, token())?;
+        let folder = project::clone(&parent, &address, token)?;
         let designs = project::designs(&folder)?;
         Ok(Copied { folder, designs })
     })
     .await?;
-    for design in &copied.designs {
-        app.fs_scope()
-            .allow_file(design)
-            .map_err(|error| Failure::from(error.to_string()))?;
-    }
+    allow_files(&app, &copied.designs).map_err(Failure::from)?;
     Ok(copied)
 }
