@@ -33,6 +33,7 @@ export function createOpenPencilAliases(rootDir: string, options: { cloud?: bool
     { find: /^@praxis\/forma$/, replacement: resolve(rootDir, 'packages/forma/src/index.ts') },
     { find: '@', replacement: resolve(rootDir, 'src') },
     { find: '#storybook', replacement: resolve(rootDir, '.storybook') },
+    { find: '#skills', replacement: resolve(rootDir, 'skills') },
     { find: '#vue', replacement: resolve(rootDir, 'packages/vue/src') },
     { find: '#core', replacement: resolve(rootDir, 'packages/core/src') },
     { find: '#dom-css', replacement: resolve(rootDir, 'packages/dom-css/src') },

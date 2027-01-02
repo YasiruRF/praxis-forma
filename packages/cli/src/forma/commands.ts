@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 
 import {
@@ -9,6 +9,7 @@ import {
   checkLocks,
   describeChanges,
   diffDocuments,
+  entityName,
   FormaFormatError,
   groupHistory,
   mergeFormaTexts,
@@ -20,6 +21,8 @@ import {
   type HistoryGroup
 } from '@praxis/forma'
 import { defineCommand } from 'citty'
+
+import { writeFileAtomic } from '@open-pencil/core/node/fs'
 
 import { openForma } from './document'
 import { create, printPDF } from './make'
@@ -42,8 +45,9 @@ function changeLines(changes: readonly Change[], before: FlatDocument, after: Fl
 }
 
 const layerName = (flat: FlatDocument, e: string) => {
-  const name = flat.get(e)?.name
-  return typeof name === 'string' && name ? `${name} (${e.slice(2)})` : e.slice(2)
+  if (e === 'doc') return 'Document'
+  const label = entityName(e, flat)
+  return e.startsWith('n:') && label !== e.slice(2) ? `${label} (${e.slice(2)})` : label
 }
 
 /** The group an id from `forma log` names, whole or by how it ends. */
@@ -63,8 +67,12 @@ const log = defineCommand({
   meta: { name: 'log', description: 'List who changed what, newest first' },
   args: { file, json, limit: { type: 'string', description: 'How many entries', default: '30' } },
   async run({ args }) {
+    const limit = Number(args.limit)
+    if (!Number.isInteger(limit) || limit < 1) {
+      throw new Error('--limit must be a positive whole number')
+    }
     const { history } = await openForma(args.file)
-    const groups = groupHistory(history.all).slice(0, Number(args.limit))
+    const groups = groupHistory(history.all).slice(0, limit)
     if (args.json) {
       print(
         JSON.stringify(groups.map(({ entries, ...group }) => ({ ...group, edits: entries.length })))
@@ -121,13 +129,20 @@ const undo = defineCommand({
     const before = history.current
     const next = applyChanges(before, plan.changes)
     for (const line of changeLines(plan.changes, before, next)) print(line)
-    for (const { e } of plan.kept) print(`  ${layerName(before, e)}: kept, as it was changed later`)
+    for (const { e, unit } of plan.kept) {
+      const what = unit === WHOLE ? 'layer' : unitWords(unit)
+      print(`  ${layerName(before, e)}: ${what} kept, as it was changed later`)
+    }
     if (args.preview) return
     if (plan.changes.length === 0) {
       print('Nothing to undo.')
       return
     }
-    await document.change(next, { label: `Undo: ${group.title}`, reverts: group.entries[0].id })
+    await document.change(next, {
+      label: `Undo: ${group.title}`,
+      reverts: group.entries[0].id,
+      exact: plan.kept.length === 0 && group.entries.length === 1
+    })
     print(`Undid ${group.title}.`)
   }
 })
@@ -170,8 +185,11 @@ const check = defineCommand({
       if (error.problems.length === 0) fail(error.message)
       return
     }
-    const { notes, before, history } = opened
+    const { notes, before, history, hasCache } = opened
     for (const note of notes) print(`Note: ${note}`)
+    if (!hasCache) {
+      print('Note: no saved baseline cache was found; lock diff checks were skipped.')
+    }
     const { rejected } = checkLocks(before, diffDocuments(before, history.current))
     for (const { e, kind, reason } of rejected)
       fail(`${layerName(before, e)}: ${kind} is locked. ${reason}`)
@@ -196,13 +214,30 @@ const merge = defineCommand({
     const [base, ours, theirs] = await Promise.all(
       [args.base, args.ours, args.theirs].map((path) => readFile(path, 'utf8'))
     )
-    const result = mergeFormaTexts(base, ours, theirs)
-    await writeFile(args.ours, result.text)
-    for (const { e, unit } of result.conflicts) {
+    let result: ReturnType<typeof mergeFormaTexts>
+    try {
+      result = mergeFormaTexts(base, ours, theirs)
+    } catch (error) {
+      if (!(error instanceof FormaFormatError)) throw error
+      for (const problem of error.problems) fail(problem)
+      if (error.problems.length === 0) fail(error.message)
+      return
+    }
+    await writeFileAtomic(args.ours, result.text, { symlink: 'follow' })
+    for (const { kind, e, unit } of result.conflicts) {
       const what = unit === WHOLE ? 'the layer' : unitWords(unit)
-      fail(
-        `${args.path ?? args.ours}: both changed ${what} of ${layerName(result.ours, e)}. Yours was kept.`
-      )
+      const label = layerName(result.merged, e)
+      const fallback = label === e.slice(2) ? layerName(result.theirs, e) : label
+      const prefix = args.path ?? args.ours
+      if (kind === 'removed-ours') {
+        fail(`${prefix}: you removed ${fallback}, but they changed its ${what}. Yours was kept.`)
+      } else if (kind === 'removed-theirs') {
+        fail(`${prefix}: they removed ${fallback}, but you changed it. Yours was kept.`)
+      } else if (kind === 'move-loop') {
+        fail(`${prefix}: their move of ${fallback} would create a loop. Yours was kept.`)
+      } else {
+        fail(`${prefix}: both changed ${what} of ${fallback}. Yours was kept.`)
+      }
     }
   }
 })

@@ -632,16 +632,6 @@
         "@open-pencil/data/no-unvalidated-json-parse": "off",
         "@open-pencil/types/no-broad-unknown-assertions": "off"
       }
-    },
-    {
-      "files": [
-        "src/app/ai/skills/catalog.ts",
-        "src/app/ai/skills/sources/builtin.ts"
-      ],
-      "rules": {
-        "@open-pencil/data/prefer-es-toolkit": "off",
-        "@open-pencil/imports/no-deep-parent-relative-imports": "off"
-      }
     }
   ]
 }

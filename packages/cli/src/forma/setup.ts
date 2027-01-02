@@ -3,6 +3,8 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { hasErrorCode } from '@open-pencil/std/errors'
+
 const SKILLS = fileURLToPath(new URL('../../../../skills/praxis-forma/', import.meta.url))
 const ENTRY = fileURLToPath(new URL('../forma.ts', import.meta.url))
 const SKILL_FILES = ['SKILL.md', 'format.md', 'design.md', 'print.md']
@@ -11,10 +13,17 @@ const AGENT_FOLDERS = ['.agents/skills', '.claude/skills']
 const NOTE =
   'Designs are `.forma` files. Read `.agents/skills/praxis-forma/SKILL.md` before changing one.'
 
+const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
+
 /** Adds `line` to a file that does not have it, making the file if there is none. */
 async function addLine(path: string, line: string): Promise<boolean> {
-  const text = await readFile(path, 'utf8').catch(() => '')
-  if (text.includes(line)) return false
+  let text = ''
+  try {
+    text = await readFile(path, 'utf8')
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) throw error
+  }
+  if (text.split(/\r?\n/).some((entry) => entry.trim() === line)) return false
   await appendFile(path, `${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`)
   return true
 }
@@ -40,7 +49,7 @@ export async function setUpProject(folder: string, git: boolean): Promise<string
   const set = (key: string, value: string) =>
     execFileSync('git', ['config', `merge.forma.${key}`, value], { cwd: folder })
   set('name', 'Praxis Forma merge')
-  set('driver', `"${process.execPath}" "${ENTRY}" merge %O %A %B %P`)
+  set('driver', `${shellQuote(process.execPath)} ${shellQuote(ENTRY)} merge %O %A %B %P`)
   return [
     ...done,
     'Git: .forma files now merge by layer. Everyone runs forma init once in their own copy.'

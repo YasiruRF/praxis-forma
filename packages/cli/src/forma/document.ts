@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises'
 import { hostname, userInfo } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
@@ -14,10 +14,18 @@ import {
   type Actor,
   type Entity,
   type FlatDocument,
-  type RecordOptions
+  type RecordOptions,
+  type Transaction
 } from '@praxis/forma'
+import * as v from 'valibot'
 
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
+
+const cacheSchema = v.object({
+  seen: v.array(v.string()),
+  flat: v.array(v.tuple([v.string(), v.record(v.string(), v.any())]))
+})
+const cacheLineSchema = v.pipe(v.string(), v.parseJson(), cacheSchema)
 
 /** Names this computer's command line in a shared history, apart from the app on the same one. */
 function deviceName(): string {
@@ -53,11 +61,23 @@ export async function openForma(file: string) {
       .filter((name) => name.endsWith('.jsonl'))
       .map((name) => readText(join(entriesFolder, name)))
   )
-  const transactions = texts.flatMap((text) => parseTransactions(text ?? ''))
+  // Deduplicate by transaction ID because `.gitattributes` uses `merge=union` on history files.
+  const byId = new Map<string, Transaction>()
+  for (const text of texts) {
+    for (const item of parseTransactions(text ?? '')) byId.set(item.id, item)
+  }
+  const transactions = [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1))
   const cached = await readText(cachePath)
-  const saved = cached ? (JSON.parse(cached) as { seen: string[]; flat: [string, Entity][] }) : null
+  const parsedCache = cached ? v.safeParse(cacheLineSchema, cached) : null
+  const saved = parsedCache?.success
+    ? {
+        seen: parsedCache.output.seen,
+        flat: parsedCache.output.flat.map(
+          ([key, entity]) => [key, entity as Entity] as [string, Entity]
+        )
+      }
+    : null
   const seen = new Set(saved?.seen)
-  transactions.sort((a, b) => (a.id < b.id ? -1 : 1))
   const known = transactions.filter((item) => seen.has(item.id))
   const expected = saved ? replay(new Map(saved.flat), known, transactions) : parsed.flat
   const history = new FormaHistory(parsed.flat)
@@ -78,15 +98,16 @@ export async function openForma(file: string) {
     if (batch.length > 0) {
       await appendFile(join(entriesFolder, `${deviceName()}.jsonl`), serializeTransactions(batch))
     }
-    await writeFile(join(folder, '.gitignore'), 'cache/\n')
+    await writeFileAtomic(join(folder, '.gitignore'), 'cache/\n')
     const all = history.all.map((item) => item.id)
-    await writeFile(cachePath, JSON.stringify({ seen: all, flat: [...history.current] }))
+    await writeFileAtomic(cachePath, JSON.stringify({ seen: all, flat: [...history.current] }))
   }
 
   return {
     path,
     history,
     before,
+    hasCache: saved !== null,
     /** What reading the file corrected or ignored. */
     notes: parsed.notes,
     /** Records `next` as the document, and writes it with its history. */

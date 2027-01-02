@@ -21,6 +21,7 @@
     "paths": {
       "#vite-config/*": ["./vite/*"],
       "#storybook/*": ["./.storybook/*"],
+      "#skills/*": ["./skills/*"],
       "@/*": ["./src/*"],
       "#vue/*": ["./packages/vue/src/*", "./packages/vue/src/*.vue"],
       "#core/*": ["./packages/core/src/*"],

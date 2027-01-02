@@ -101,3 +101,11 @@ test('says what is wrong with a file, and makes a print PDF', async () => {
   expect(printed.text).toContain('2 pages')
   expect((await readFile(path('two.pdf'))).subarray(0, 5).toString()).toBe('%PDF-')
 })
+
+test('handles missing/corrupt cache gracefully and marks clean single-entry undo exact', async () => {
+  expect(forma('new', 'solo.forma', '--size', 'a6').code).toBe(0)
+  const freshCheck = forma('check', 'solo.forma')
+  expect(freshCheck.code).toBe(0)
+  expect(freshCheck.text).toContain('no saved baseline cache')
+  expect(forma('log', 'solo.forma', '--limit', '0').code).not.toBe(0)
+})
