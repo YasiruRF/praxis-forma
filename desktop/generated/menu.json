@@ -52,6 +52,11 @@
         "label": "Open from URL…"
       },
       {
+        "id": "open-from-github",
+        "label": "Open from GitHub…",
+        "feature": "sync"
+      },
+      {
         "id": "open-recent",
         "label": "Open Recent"
       },
@@ -90,6 +95,11 @@
         "id": "version-history",
         "label": "History",
         "feature": "document"
+      },
+      {
+        "id": "sync",
+        "label": "Sync with GitHub",
+        "feature": "sync"
       },
       {
         "type": "separator"

@@ -11,9 +11,8 @@ import {
   diffDocuments,
   FormaFormatError,
   groupHistory,
-  mergeDocuments,
+  mergeFormaTexts,
   parseForma,
-  serializeForma,
   unitWords,
   WHOLE,
   type Change,
@@ -193,19 +192,16 @@ const merge = defineCommand({
     path: { type: 'positional', description: 'The name to show', required: false }
   },
   async run({ args }) {
-    const ours = parseForma(await readFile(args.ours, 'utf8'))
-    const baseText = await readFile(args.base, 'utf8')
-    // Two people can add one file, which then has no version in common.
-    const base = baseText.trim() ? carryOrder(parseForma(baseText).flat, ours.flat) : new Map()
-    const theirs = parseForma(await readFile(args.theirs, 'utf8'))
-    const mine = carryOrder(ours.flat, base)
-    const result = mergeDocuments(base, mine, carryOrder(theirs.flat, base))
-    const images = new Map([...theirs.images, ...ours.images])
-    await writeFile(args.ours, serializeForma({ id: ours.id, flat: result.merged, images }))
+    // Two people can add one file, which then has no version in common and an empty base.
+    const [base, ours, theirs] = await Promise.all(
+      [args.base, args.ours, args.theirs].map((path) => readFile(path, 'utf8'))
+    )
+    const result = mergeFormaTexts(base, ours, theirs)
+    await writeFile(args.ours, result.text)
     for (const { e, unit } of result.conflicts) {
       const what = unit === WHOLE ? 'the layer' : unitWords(unit)
       fail(
-        `${args.path ?? args.ours}: both changed ${what} of ${layerName(mine, e)}. Yours was kept.`
+        `${args.path ?? args.ours}: both changed ${what} of ${layerName(result.ours, e)}. Yours was kept.`
       )
     }
   }

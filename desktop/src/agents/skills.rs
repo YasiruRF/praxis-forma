@@ -304,7 +304,9 @@ pub fn write_skill(
     replace: bool,
 ) -> Result<WrittenSkill, SkillError> {
     let plain_name = name.len() <= 64
-        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if !plain_name || name.is_empty() {
         return Err(SkillError::NotInSkill(name.to_owned()));
     }
@@ -315,7 +317,9 @@ pub fn write_skill(
         return Err(SkillError::NotInSkill(file.path.clone()));
     }
     let too_large = skill_file.len() as u64 > MAX_SKILL_FILE_BYTES
-        || files.iter().any(|file| file.content.len() as u64 > MAX_FILE_BYTES);
+        || files
+            .iter()
+            .any(|file| file.content.len() as u64 > MAX_FILE_BYTES);
     if too_large {
         return Err(SkillError::TooLarge(MAX_SKILL_FILE_BYTES));
     }
@@ -331,8 +335,8 @@ pub fn write_skill(
     let real_project = project.canonicalize().map_err(|_| SkillError::Writing)?;
     for folder in &roots {
         // A link could lead the skill out of the project.
-        let inside = inside_skill(&real_project, folder).is_some()
-            && !folder.join(name).is_symlink();
+        let inside =
+            inside_skill(&real_project, folder).is_some() && !folder.join(name).is_symlink();
         if !inside {
             return Err(SkillError::Writing);
         }
@@ -340,7 +344,9 @@ pub fn write_skill(
     if !replace && roots.iter().any(|folder| folder.join(name).exists()) {
         return Ok(WrittenSkill::Exists);
     }
-    let alone = read_skill_folders(&root).iter().all(|skill| skill.name == name);
+    let alone = read_skill_folders(&root)
+        .iter()
+        .all(|skill| skill.name == name);
     for folder in &roots {
         write_skill_folder(folder, name, skill_file, files).map_err(|_| SkillError::Writing)?;
     }
@@ -579,7 +585,10 @@ mod tests {
         assert!(base.join(".claude/skills/brand/SKILL.md").is_file());
         assert_eq!(write("two", &[], false), Ok(WrittenSkill::Exists));
         assert!(write("two", &[], true).is_ok());
-        assert_eq!(fs::read_to_string(root.join("brand/SKILL.md")).unwrap(), "two");
+        assert_eq!(
+            fs::read_to_string(root.join("brand/SKILL.md")).unwrap(),
+            "two"
+        );
         assert!(!root.join("brand/more").exists());
         assert!(write("bad", &[file("../out.md")], true).is_err());
         assert!(write_skill(&designs, None, "../up", "bad", &[], true).is_err());

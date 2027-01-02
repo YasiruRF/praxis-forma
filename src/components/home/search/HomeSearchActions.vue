@@ -8,8 +8,10 @@ import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { vTestId } from '@open-pencil/vue/testing'
 
+import { openFromGitHubDialogOpen } from '@/app/forma/sync/github'
 import { openFileDialog } from '@/app/shell/menu/use'
 import { activeTab } from '@/app/tabs'
+import { canRunHostProcesses } from '@/app/tauri/capabilities'
 import { DOCUMENT_KIND_ICONS } from '@/components/document/kinds'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -72,6 +74,8 @@ watch(
   (_id, _previousId, onCleanup) => focusSearch(onCleanup),
   { immediate: true, flush: 'post' }
 )
+/** A browser page cannot run Git. */
+const syncs = canRunHostProcesses()
 </script>
 
 <template>
@@ -161,6 +165,16 @@ watch(
       >
         <template #leading><icon-lucide-folder-open class="size-3.5" /></template>
         {{ menu.open }}
+      </AppButton>
+      <AppButton
+        v-if="syncs"
+        size="md"
+        variant="outline"
+        data-test-id="home-open-from-github"
+        @click="openFromGitHubDialogOpen = true"
+      >
+        <template #leading><icon-lucide-github class="size-3.5" /></template>
+        From GitHub…
       </AppButton>
       <Tip
         v-for="choice in CREATE_CHOICES"

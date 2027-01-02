@@ -122,6 +122,8 @@ export function useAppMenu() {
     'save-to': 'saveTo',
     'save-version': 'saveToVersionHistory',
     'version-history': 'showVersionHistory',
+    sync: 'syncWithGitHub',
+    'open-from-github': 'openFromGitHub',
     'export-selection': 'exportSelection',
     'export-print': 'exportForPrint',
     autosave: 'autosave',

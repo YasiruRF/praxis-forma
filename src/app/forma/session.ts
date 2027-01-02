@@ -18,7 +18,6 @@ import {
   WHOLE,
   type Actor,
   type Change,
-  type Conflict,
   type DescribedChange,
   type FlatDocument,
   type RecordOptions,
@@ -37,25 +36,13 @@ import { randomHex } from '@open-pencil/std/random'
 
 import { useCollabIdentity } from '@/app/collab/identity'
 import { ensureGraphFonts } from '@/app/editor/fonts'
+import { listConflicts, pickCurrent, type OpenConflict } from '@/app/forma/conflicts'
 import {
   historyPlace,
   type HistoryPlace,
   type KeptHistory,
   type SavedState
 } from '@/app/forma/store'
-
-/** A difference the person decides: the merge kept theirs, and this is what it left out. */
-export interface OpenConflict {
-  id: string
-  kind: Conflict['kind'] | 'locked'
-  /** The layer. */
-  e: string
-  unit: string
-  /** What the outside edit wanted. */
-  theirs: Change[]
-  /** What the document says now, for the same properties. */
-  ours: Change[]
-}
 
 /** What an opened file brought besides its layers; see `readFormaForOpening`. */
 export interface OpenedForma {
@@ -77,6 +64,9 @@ const AGENT_TASK_GAP_MS = 120_000
 
 /** How long changes outside an undo step may still be followed by more, as fonts load. */
 const SETTLE_MS = 400
+
+/** How long a sync's change of the file may take to be noticed here. */
+const SYNC_ARRIVES_MS = 10_000
 
 const AGENT_LABEL = /^(AI|Agent|WebMCP|MCP): /
 
@@ -112,6 +102,7 @@ export function createFormaSession(editor: Editor) {
   const panelOpen = ref(false)
   /** Whether the panel asks for a version's name, as File → Name This Version does. */
   const naming = ref(false)
+  const syncOpen = ref(false)
   const identity = useCollabIdentity()
 
   /** Layers changed since the last recording: by an edit, and those only layout sized. */
@@ -126,6 +117,10 @@ export function createFormaSession(editor: Editor) {
   /** What the file held when this session last read or wrote it. */
   let saved: SavedState | null = null
   let agent: { task: string; name: string; at: number } | null = null
+  /** What a sync is about to write to the file: the team's work, merged with this document's. */
+  let teamMerge: string | null = null
+  /** Until when a change of the file is taken for a sync's, which says itself what it brought. */
+  let syncedUntil = 0
   let settling: ReturnType<typeof setTimeout> | undefined
   let stopHistory: () => void = () => undefined
 
@@ -388,15 +383,18 @@ export function createFormaSession(editor: Editor) {
       findStartingPoint(parsed.flat, [...current.recentVersions(60, saved ?? undefined)]) ?? ours
     const theirs = carryOrder(parsed.flat, base)
     const merge = mergeDocuments(base, ours, theirs)
+    const fromTeam = teamMerge === text
+    teamMerge = null
     const explained =
-      fresh.length > 0 &&
-      diffDocuments(
-        applyChanges(
-          base,
-          fresh.flatMap(({ changes }) => changes)
-        ),
-        theirs
-      ).length === 0
+      fromTeam ||
+      (fresh.length > 0 &&
+        diffDocuments(
+          applyChanges(
+            base,
+            fresh.flatMap(({ changes }) => changes)
+          ),
+          theirs
+        ).length === 0)
     // Someone's own recorded work passes the locks it was made under; an unexplained edit does not.
     const { allowed, rejected } = explained
       ? { allowed: merge.changes, rejected: [] }
@@ -414,37 +412,34 @@ export function createFormaSession(editor: Editor) {
     // A later outside edit starts from this version of the file, whatever was kept here.
     saved = { flat: theirs, seen: new Set([...(saved?.seen ?? []), ...fresh.map(({ id }) => id)]) }
     const now = current.current
-    const pick = (changes: readonly Change[]) =>
-      changes.map(({ e, f }) => ({ e, f, to: f === WHOLE ? now.get(e) : now.get(e)?.[f] }))
     const left: OpenConflict[] = [
-      ...merge.conflicts.map(({ id, kind, e, unit, theirs: wanted }) => ({
-        id,
-        kind,
-        e,
-        unit,
-        theirs: wanted,
-        ours: pick(wanted)
-      })),
+      ...listConflicts(merge.conflicts, now),
       ...rejected.map(({ e, changes }, index) => ({
         id: `locked-${index}-${e}`,
         kind: 'locked' as const,
         e,
         unit: changes[0].f === WHOLE ? WHOLE : unitOf(changes[0].f),
         theirs: changes,
-        ours: pick(changes)
+        ours: pickCurrent(changes, now)
       }))
     ]
+    addConflicts(left)
+    return {
+      changed: allowed.length,
+      conflicts: left.length,
+      fromSync: Date.now() < syncedUntil,
+      /** Whether the document now says exactly what the file does. */
+      same: diffDocuments(current.current, carryOrder(theirs, current.current)).length === 0
+    }
+  }
+
+  /** Lists differences for the person to decide, each in place of an older one about the same thing. */
+  function addConflicts(left: readonly OpenConflict[]) {
     const again = new Set(left.map(({ e, unit }) => `${e}\n${unit}`))
     conflicts.value = [
       ...conflicts.value.filter(({ e, unit }) => !again.has(`${e}\n${unit}`)),
       ...left
     ]
-    return {
-      changed: allowed.length,
-      conflicts: left.length,
-      /** Whether the document now says exactly what the file does. */
-      same: diffDocuments(current.current, carryOrder(theirs, current.current)).length === 0
-    }
   }
 
   function dismissConflict(id: string) {
@@ -557,8 +552,15 @@ export function createFormaSession(editor: Editor) {
     conflicts,
     panelOpen,
     naming,
+    syncOpen,
     prepareSave,
     mergeText,
+    /** A sync is about to change the file, to `text` where it merged the design itself. */
+    expectTeamMerge(text: string | null) {
+      teamMerge = text
+      syncedUntil = Date.now() + SYNC_ARRIVES_MS
+    },
+    addConflicts,
     takeTheirs,
     dismissConflict,
     planUndo,

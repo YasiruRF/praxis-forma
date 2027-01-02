@@ -206,7 +206,7 @@ export function createReloadActions({
             forma.panelOpen.value = true
           }
         })
-      } else if (merged.changed > 0) {
+      } else if (merged.changed > 0 && !merged.fromSync) {
         toast.info('Changes from outside Forma were added.')
       }
       return true

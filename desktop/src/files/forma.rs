@@ -94,6 +94,16 @@ fn write(
     std::fs::rename(partial, file).map_err(fail)
 }
 
+/// What this computer last saved of a document, for a merge of its file.
+pub(crate) fn read_cache(document: &Path, id: &str) -> Option<String> {
+    let file = folder(document, &["cache", &format!("{}.json", plain(id).ok()?)]).ok()?;
+    std::fs::read_to_string(file).ok()
+}
+
+pub(crate) fn write_cache(document: &Path, id: &str, cache: &str) -> Result<(), String> {
+    write(document, id, "", "", cache)
+}
+
 /// A document's history and what this computer last saved of it.
 #[tauri::command]
 pub async fn read_forma_sidecar<R: Runtime>(

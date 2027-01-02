@@ -55,6 +55,13 @@ pub fn native_test_open_deep_link(app: tauri::AppHandle, url: String) -> tauri::
     Ok(())
 }
 
+/// Opens a file as the system hands one over, for native tests that cannot answer a dialog.
+#[cfg(feature = "native-test")]
+#[tauri::command]
+pub fn native_test_open_file(app: tauri::AppHandle, path: PathBuf) {
+    queue_open_paths(&app, vec![path]);
+}
+
 #[tauri::command]
 pub fn take_pending_rooms(state: tauri::State<PendingRooms>) -> Vec<String> {
     state

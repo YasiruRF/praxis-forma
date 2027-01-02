@@ -15,7 +15,11 @@ export default {
       'block w-full cursor-pointer truncate rounded px-1 py-0.5 text-start text-2xs text-surface/80 outline-none hover:bg-hover focus-visible:bg-hover',
     buttons: 'mt-2 flex flex-wrap gap-1.5',
     pictures: 'my-1.5 grid grid-cols-2 gap-1.5',
-    picture: 'flex h-24 items-center justify-center overflow-hidden rounded border border-border bg-canvas p-1',
+    picture:
+      'flex h-24 items-center justify-center overflow-hidden rounded border border-border bg-canvas p-1',
+    form: 'flex flex-col gap-2.5',
+    file: 'flex min-w-0 items-center gap-2 py-0.5',
+    path: 'min-w-0 flex-1 truncate',
     status: 'px-4 py-3 text-xs text-muted'
   }
 } as const

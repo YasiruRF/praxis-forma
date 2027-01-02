@@ -19,6 +19,7 @@ mod menu;
 mod network;
 #[cfg(target_os = "linux")]
 mod pinch;
+mod sync;
 mod system;
 mod updates;
 
@@ -170,6 +171,15 @@ pub fn run() {
             files::grants::read_document_asset,
             files::forma::read_forma_sidecar,
             files::forma::write_forma_sidecar,
+            sync::sync_status,
+            sync::sync_locate,
+            sync::sync_sign,
+            sync::sync_commit,
+            sync::sync_fetch,
+            sync::sync_merge,
+            sync::sync_push,
+            sync::sync_connect,
+            sync::sync_clone,
             #[cfg(feature = "native-test")]
             files::grants::native_test_allow_file,
             network::oauth::chatgpt_oauth_listen,
@@ -191,6 +201,8 @@ pub fn run() {
             agents::skills::write_project_skill,
             #[cfg(feature = "native-test")]
             launch::native_test_open_deep_link,
+            #[cfg(feature = "native-test")]
+            launch::native_test_open_file,
             system::opener::open_external_url,
             system::windows::open_updater_window,
             #[cfg(windows)]

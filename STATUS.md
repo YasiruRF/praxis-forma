@@ -25,6 +25,7 @@ bun run dev   # http://localhost:1420
 
 - The desktop app, as a debug build: opens a `.forma` file it is started with, merges outside changes, and keeps history in a `.forma` folder beside the file.
 - The `forma` command: `new`, `check`, `log`, `diff`, `undo`, `restore`, `checkpoint`, `print`, `merge` and `init`. Run it with `bun run forma`, or `bun link` in this folder once to have `forma` everywhere.
+- Sync, Commit, Pull and Push buttons share a folder through GitHub, and merge designs without the `forma` command. Tested in the Linux app with two copies and a shared repository. Signing in with a GitHub token, and Windows and macOS, are not tested.
 - `forma init` in a project folder sets up Git merging by layer and gives agents the `praxis-forma` skill. Each person runs it once in their own copy.
 
 ## Written, not tried

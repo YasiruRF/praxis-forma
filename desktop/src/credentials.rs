@@ -408,6 +408,18 @@ async fn interactive_operation<T: Send + 'static>(
     result
 }
 
+/// A kept credential for the app's own use, or none where the store has none or is out of reach.
+pub(crate) fn stored(integration_id: &str, profile_id: &str, field: &str) -> Option<String> {
+    let reference = CredentialRef {
+        integration_id: integration_id.to_owned(),
+        profile_id: profile_id.to_owned(),
+        field: field.to_owned(),
+    };
+    credential_operation(true, move || read_with(&native_backend(), &reference))
+        .ok()
+        .flatten()
+}
+
 #[tauri::command]
 pub async fn credential_read(
     app: tauri::AppHandle,

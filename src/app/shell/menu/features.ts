@@ -7,7 +7,7 @@ import { isCloudBinding } from '@/app/cloud/integration'
 import { DONATION_URL } from '@/app/donation'
 import { useEditorStore } from '@/app/editor/active-store'
 import { showsDocument } from '@/app/tabs'
-import { canSelfUpdate } from '@/app/tauri/capabilities'
+import { canRunHostProcesses, canSelfUpdate } from '@/app/tauri/capabilities'
 import { isTauri } from '@/app/tauri/env'
 
 import type { AppMenuFeature } from './schema'
@@ -24,6 +24,8 @@ const available: Record<AppMenuFeature, () => boolean> = {
   donation: () => DONATION_URL !== null,
   // The browser and packages a store or package manager updates have no updater to open.
   'self-update': () => canSelfUpdate(),
+  // A browser page, and a package that runs no programs, cannot run Git.
+  sync: () => canRunHostProcesses(),
   // A deck moves slide by slide from its filmstrip, so it has no minimap to show or hide.
   minimap: () => showsDocument() && resolveEditorProfile(store.state).minimap,
   // A board has no rulers, as FigJam has none.

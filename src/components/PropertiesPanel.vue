@@ -20,6 +20,7 @@ import DesignCheckPanel from './design-check/DesignCheckPanel.vue'
 import DesignPanel from './DesignPanel.vue'
 import ZoomDropdown from './editor/ZoomDropdown.vue'
 import HistoryPanel from './forma/HistoryPanel.vue'
+import SyncPanel from './forma/sync/SyncPanel.vue'
 import MotionPanel from './motion/panel/MotionPanel.vue'
 import AnimatePanel from './slides/animate/AnimatePanel.vue'
 
@@ -37,6 +38,7 @@ const tabStyles = propertiesTabs()
 const commenting = computed(() => store.state.activeTool === 'COMMENT')
 /** Version history takes the sidebar while it is open, for the document and a version alike. */
 const formaHistory = computed(() => store.forma.panelOpen.value)
+const formaSync = computed(() => store.forma.syncOpen.value)
 const history = computed(() => isVersionHistoryOpen(store))
 
 /** Whether the document has design lint: a board has none, as FigJam has none. */
@@ -67,9 +69,14 @@ const problemCount = computed(() => {
     style="contain: paint layout style"
   >
     <HistoryPanel v-if="formaHistory" />
+    <SyncPanel v-else-if="formaSync" />
     <CloudVersionHistory v-else-if="history" />
     <CommentsPanel v-else-if="commenting" />
-    <TabsRoot v-show="!commenting && !history && !formaHistory" v-model="activeTab" :class="tabStyles.root()">
+    <TabsRoot
+      v-show="!commenting && !history && !formaHistory && !formaSync"
+      v-model="activeTab"
+      :class="tabStyles.root()"
+    >
       <TabsList :class="tabStyles.list()">
         <TabsTrigger
           value="design"

@@ -26,6 +26,8 @@ export const menuMessageDefaults = {
   saveAs: 'Save as…',
   saveTo: 'Save to…',
   showVersionHistory: 'History',
+  syncWithGitHub: 'Sync with GitHub',
+  openFromGitHub: 'Open from GitHub…',
   saveToVersionHistory: 'Name This Version…',
   exportSelection: 'Export selection…',
   exportSelectionAsPNG: 'Export selection as PNG',

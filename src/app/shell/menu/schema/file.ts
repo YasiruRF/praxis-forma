@@ -28,6 +28,7 @@ export const FILE_MENU: AppMenuGroupSchema = {
     { id: 'new-tab', label: 'New Tab', shortcut: 'Mod+T' },
     { id: 'open', label: 'Open…', shortcut: 'Mod+O' },
     { id: 'open-url', label: 'Open from URL…' },
+    { id: 'open-from-github', label: 'Open from GitHub…', feature: 'sync' },
     { id: 'open-recent', label: 'Open Recent', target: 'native' },
     { id: 'place', feature: 'document', label: 'Place…' },
     { type: 'separator' },
@@ -41,6 +42,7 @@ export const FILE_MENU: AppMenuGroupSchema = {
       feature: 'document'
     },
     { id: 'version-history', label: 'History', feature: 'document' },
+    { id: 'sync', label: 'Sync with GitHub', feature: 'sync' },
     { type: 'separator' },
     {
       id: 'export-selection',

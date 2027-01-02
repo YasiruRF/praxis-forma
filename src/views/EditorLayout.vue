@@ -39,9 +39,10 @@ import { activeTab, documentStores, prepareForReload } from '@/app/tabs'
 import CampaignPromptHost from '@/components/campaigns/CampaignPromptHost.vue'
 import { CloudHosts } from '@/components/cloud/integration'
 import FileConflictDialog from '@/components/document/FileConflictDialog.vue'
-import PrintDialog from '@/components/forma/PrintDialog.vue'
 import OpenURLDialog from '@/components/document/open-url/OpenURLDialog.vue'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
+import PrintDialog from '@/components/forma/PrintDialog.vue'
+import OpenFromGitHubDialog from '@/components/forma/sync/OpenFromGitHubDialog.vue'
 import LibraryBrowserDialog from '@/components/libraries/browser/LibraryBrowserDialog.vue'
 import LibraryManagerDialog from '@/components/libraries/LibraryManagerDialog.vue'
 import PublishLibraryDialog from '@/components/libraries/PublishLibraryDialog.vue'
@@ -134,6 +135,7 @@ onMounted(() => {
   <FileConflictDialog />
   <OpenURLDialog />
   <PrintDialog />
+  <OpenFromGitHubDialog />
   <LibraryManagerDialog v-model="libraryManagerOpen" :initial-section="libraryManagerSection" />
   <LibraryBrowserDialog />
   <PublishLibraryDialog />

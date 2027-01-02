@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import type { TauriCapabilities } from '@wdio/tauri-service'
 
 const root = dirname(fileURLToPath(import.meta.url))
-const binaryName = process.platform === 'win32' ? 'OpenPencil.exe' : 'OpenPencil'
+const binaryName = process.platform === 'win32' ? 'praxis-forma.exe' : 'praxis-forma'
 const appBinary = join(root, 'target', 'debug', binaryName)
 
 const capability: TauriCapabilities = {

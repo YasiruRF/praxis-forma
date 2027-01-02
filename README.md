@@ -76,9 +76,39 @@ posters/
     └── cache/              this computer only (Git ignores it)
 ```
 
-### Once on each computer
+### Share with buttons
 
-You need [Git](https://git-scm.com) and [Bun](https://bun.sh).
+You need the desktop app and [Git](https://git-scm.com/downloads). There are no commands to run.
+
+![The Sync panel](docs/images/sync.png)
+
+**The first person**
+
+1. Save the design in a folder of its own.
+2. Press the **Sync** button, at the top right. Press **Make a new one on GitHub**, make an empty private repository, and paste its address.
+3. Press **Sync**. Forma asks for your name and email, and to sign in to GitHub, if it needs them.
+4. Invite your team on GitHub, under the repository's **Settings → Collaborators**.
+
+**Everyone else:** press **From GitHub…** on the Home screen, paste the address, and choose where it goes.
+
+**Every day**, one button is enough:
+
+| Button | What it does |
+|---|---|
+| **Sync** | Saves open designs, commits them, gets your team's changes, merges, and sends yours |
+| **Commit** | Saves and records your changes on this computer only |
+| **Pull** | Gets your team's changes |
+| **Push** | Sends what you committed |
+
+- If two people changed the same design, both sets of changes are kept. If they changed the same thing, yours stays, and **History** lists it for you to choose.
+- New files that are not designs are left out until you tick them.
+- Anything else two people changed, such as a picture file, is yours to choose. Nothing is merged until you do.
+
+The merge button on GitHub's website does not know how to merge designs. Use **Sync** instead.
+
+### Or with commands
+
+You also need [Bun](https://bun.sh). Once on each computer:
 
 ```sh
 git clone https://github.com/YasiruRF/praxis-forma.git
@@ -88,29 +118,10 @@ bun scripts/forma-setup.ts
 bun link                     # adds the forma command
 
 cd ../our-designs            # your team's design repository
-forma init                   # teaches Git to merge designs
-git add -A
-git commit -m "Set up Forma"
+forma init                   # teaches Git to merge designs, in this copy
 ```
 
-Everyone runs `forma init` in their own copy, because Git keeps that setting on each computer.
-
-### Every day
-
-```sh
-git pull                     # get everyone's work
-# open the design, edit it, and save
-git add -A
-git commit -m "New headline"
-git pull                     # merges what others did meanwhile
-git push
-```
-
-GitHub Desktop should work too, once `forma init` has been run.
-
-Git then merges designs layer by layer. If two people changed the same thing, Git stops and names the layer. The file keeps your version and still opens. Fix it if needed, then run `git add -A` and `git commit`.
-
-Merge on your computer with `git pull`. The merge button on GitHub's website does not know how to merge designs.
+After that, `git pull`, `git commit` and `git push` work as usual, and merge designs layer by layer. If two people changed the same thing, Git stops and names the layer. The file keeps your version and still opens. Fix it if needed, then run `git add -A` and `git commit`.
 
 ### The forma command
 

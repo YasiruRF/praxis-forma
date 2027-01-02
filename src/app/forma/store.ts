@@ -69,6 +69,12 @@ function readSaved(text: string | null | undefined): SavedState | null {
   }
 }
 
+/** A kept state with `conflicts` added to what is left to decide, or null where none is kept. */
+export function withConflicts(cache: string | null, conflicts: readonly unknown[]): string | null {
+  const saved = readSaved(cache)
+  return saved && writeSaved({ ...saved, conflicts: [...(saved.conflicts ?? []), ...conflicts] })
+}
+
 interface Sidecar {
   history: string[]
   cache: string | null

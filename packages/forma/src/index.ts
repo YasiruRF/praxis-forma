@@ -12,6 +12,7 @@ export {
 } from './flat'
 export { applyChanges, byUnit, diffDocuments, invertChanges, unitOf } from './diff'
 export * from './merge'
+export { mergeFormaTexts, type TextMerge } from './texts'
 export * from './revert'
 export * from './locks'
 export * from './describe'

@@ -1,10 +1,17 @@
 import { isCanvasTextInput } from '@open-pencil/vue/canvas/text-edit'
 
-import { isCloudBinding, openVersionDialog, openVersionHistory, saveDocument } from '@/app/cloud/integration'
-import { printDialogOpen } from '@/app/print/dialog'
+import {
+  isCloudBinding,
+  openVersionDialog,
+  openVersionHistory,
+  saveDocument
+} from '@/app/cloud/integration'
 import { saveWithFeedback } from '@/app/document/io/save/feedback'
 import { getActiveEditorStore, type EditorStore } from '@/app/editor/active-store'
 import { whenDocumentOpened } from '@/app/editor/preparation/opened'
+import { openFromGitHubDialogOpen } from '@/app/forma/sync/github'
+import { toggleSyncPanel } from '@/app/forma/sync/session'
+import { printDialogOpen } from '@/app/print/dialog'
 import { openSaveTo } from '@/app/storage/save-to/session'
 import { getTabForStore, showsDocument } from '@/app/tabs'
 
@@ -71,7 +78,14 @@ export function createSaveMenuActions() {
     }),
     'version-history': onDocument((store) => {
       if (isCloudBinding(store.getStorageBinding())) openVersionHistory(store)
-      else store.forma.panelOpen.value = !store.forma.panelOpen.value
-    })
+      else {
+        store.forma.syncOpen.value = false
+        store.forma.panelOpen.value = !store.forma.panelOpen.value
+      }
+    }),
+    sync: onDocument(toggleSyncPanel),
+    'open-from-github': () => {
+      openFromGitHubDialogOpen.value = true
+    }
   }
 }

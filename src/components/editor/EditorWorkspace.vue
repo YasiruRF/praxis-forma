@@ -31,6 +31,7 @@ import { useRoomActions } from '@/components/collab-room/useRoomActions'
 import CommentDeleteDialog from '@/components/comments/CommentDeleteDialog.vue'
 import EditorCanvas from '@/components/EditorCanvas.vue'
 import FontStatusBanner from '@/components/font-status/FontStatusBanner.vue'
+import SyncButton from '@/components/forma/sync/SyncButton.vue'
 import LayersPanel from '@/components/LayersPanel.vue'
 import LibraryStatusBanner from '@/components/library-status/LibraryStatusBanner.vue'
 import MobileDrawer from '@/components/MobileDrawer.vue'
@@ -288,6 +289,7 @@ const { pending: roomPending } = useRoomActions()
         <div class="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1.5">
           <CollabPanel class="min-w-0 flex-1">
             <template #actions>
+              <SyncButton />
               <PresentButton />
               <IconButton
                 :label="
