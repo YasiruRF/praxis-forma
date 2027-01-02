@@ -498,8 +498,6 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
   }
 }
 
-export { formaFormat }
-
 export const BUILTIN_IO_FORMATS = [
   formaFormat,
   figFormat,

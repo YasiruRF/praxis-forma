@@ -11,6 +11,19 @@ import {
   type Transaction
 } from './types'
 
+function wouldCycle(document: FlatDocument, key: string, nextPlace: unknown): boolean {
+  if (!Array.isArray(nextPlace)) return false
+  let parent = holderKey(document, { [PLACE]: nextPlace })
+  const seen = new Set<string>()
+  while (parent !== null) {
+    if (parent === key) return true
+    if (seen.has(parent)) return false
+    seen.add(parent)
+    parent = holderKey(document, document.get(parent))
+  }
+  return false
+}
+
 export interface KeptChange {
   e: string
   unit: string
@@ -51,10 +64,12 @@ export function planRevert(
   const units = new Map<string, { last: string; before?: Map<string, Change> }>()
   /** Layers the targets added or removed, and who touched them or put something inside after. */
   const added = new Set<string>()
+  const addedAt = new Map<string, number>()
   const removed = new Map<string, Change>()
   const touchedLater = new Map<string, string>()
 
-  for (const { id, changes, actor } of withoutUndone(history)) {
+  const effective = withoutUndone(history)
+  for (const [stepIndex, { id, changes, actor }] of effective.entries()) {
     const target = targets.has(id)
     for (const change of changes) {
       const key = unitKey(change.e, change.f)
@@ -69,18 +84,44 @@ export function planRevert(
         if (!unit.before || !targets.has(unit.last)) unit.before = new Map()
         if (!unit.before.has(change.f)) unit.before.set(change.f, change)
         if (change.f === WHOLE) {
-          if (change.from === undefined) added.add(change.e)
-          else removed.set(change.e, change)
+          if (change.from === undefined) {
+            if (removed.has(change.e)) {
+              // Deleted and re-added within the same target set: keep it as before via diff.
+              removed.delete(change.e)
+            } else {
+              added.add(change.e)
+              addedAt.set(change.e, stepIndex)
+              touchedLater.delete(change.e)
+            }
+          } else if (added.has(change.e)) {
+            // Created and deleted within the same target set: net no-op.
+            added.delete(change.e)
+            addedAt.delete(change.e)
+            touchedLater.delete(change.e)
+          } else {
+            removed.set(change.e, change)
+          }
         }
       } else {
-        touchedLater.set(change.e, id)
+        const addedStep = addedAt.get(change.e)
+        if (addedStep === undefined || stepIndex > addedStep) {
+          touchedLater.set(change.e, id)
+        }
         const place =
           change.f === PLACE ? change.to : (change.to as Entity | null | undefined)?.[PLACE]
         if (place) {
           const holder = holderKey(current, { [PLACE]: place })
-          if (holder) touchedLater.set(holder, id)
+          if (holder) {
+            const holderAdded = addedAt.get(holder)
+            if (holderAdded === undefined || stepIndex > holderAdded) {
+              touchedLater.set(holder, id)
+            }
+          }
         }
-        if (change.f === WHOLE && change.from !== undefined) added.delete(change.e)
+        if (change.f === WHOLE && change.from !== undefined) {
+          added.delete(change.e)
+          addedAt.delete(change.e)
+        }
       }
       unit.last = id
       units.set(key, unit)
@@ -116,6 +157,7 @@ export function planRevert(
     left = left.filter((change) => !batch.includes(change))
   }
 
+  let working = applyChanges(current, changes)
   for (const [key, unit] of units) {
     if (!unit.before) continue
     const [e, name] = key.split('\n')
@@ -128,15 +170,20 @@ export function planRevert(
     if (!entity) continue
     for (const { f, from } of unit.before.values()) {
       if (isEqual(entity[f], from)) continue
-      // A place whose old parent is gone cannot be put back.
+      // A place whose old parent is gone or would form a cycle cannot be put back.
       if (f === PLACE && Array.isArray(from)) {
         const holder = holderOf(from)
         if (holder !== null && !available.has(holder)) continue
+        if (wouldCycle(working, e, from)) {
+          kept.push({ e, unit: 'place', by: unit.last })
+          continue
+        }
       }
       const change: Change = { e, f }
       if (entity[f] !== undefined) change.from = entity[f]
       if (from !== undefined) change.to = from
       changes.push(change)
+      working = applyChanges(working, [change])
     }
   }
 

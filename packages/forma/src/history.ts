@@ -1,16 +1,44 @@
+import * as v from 'valibot'
+
 import { randomHex } from '@open-pencil/std/random'
 
 import { applyChanges, diffDocuments } from './diff'
 import { documentAt, planRevert, type RevertPlan } from './revert'
 import type { Actor, Change, FlatDocument, Transaction } from './types'
 
-/** Where a document's history is kept: lines only ever added to, one transaction on each. */
+const actorSchema = v.object({
+  kind: v.picklist(['person', 'agent', 'outside', 'system']),
+  name: v.optional(v.string())
+})
+
+const changeSchema = v.object({
+  e: v.string(),
+  f: v.string(),
+  from: v.optional(v.any()),
+  to: v.optional(v.any())
+})
+
+const transactionSchema = v.object({
+  id: v.string(),
+  at: v.string(),
+  actor: actorSchema,
+  label: v.string(),
+  task: v.optional(v.string()),
+  reverts: v.optional(v.string()),
+  exact: v.optional(v.boolean()),
+  checkpoint: v.optional(v.string()),
+  changes: v.array(changeSchema)
+})
+
+const transactionLineSchema = v.pipe(v.string(), v.parseJson(), transactionSchema)
+
 /** A version that was written to the file, and the entries that led to it. */
 export interface SavedVersion {
   flat: FlatDocument
   seen: ReadonlySet<string>
 }
 
+/** Where a document's history is kept: lines only ever added to, one transaction on each. */
 export interface HistoryStore {
   /** Every transaction kept, from this computer and others, in any order. */
   load(): Promise<Transaction[]>
@@ -35,13 +63,8 @@ export function serializeTransactions(transactions: readonly Transaction[]): str
 export function parseTransactions(text: string): Transaction[] {
   return text.split('\n').flatMap((line) => {
     if (!line.startsWith('{')) return []
-    try {
-      const value = JSON.parse(line) as Partial<Transaction>
-      if (typeof value.id !== 'string' || !Array.isArray(value.changes) || !value.actor) return []
-      return [value as Transaction]
-    } catch {
-      return []
-    }
+    const parsed = v.safeParse(transactionLineSchema, line)
+    return parsed.success ? [parsed.output as Transaction] : []
   })
 }
 
@@ -127,7 +150,10 @@ export class FormaHistory {
       last.at = new Date().toISOString()
       if (merged.length === 0) {
         this.pending.pop()
-        this.transactions.pop()
+        const index = this.transactions.lastIndexOf(last)
+        if (index >= 0) this.transactions.splice(index, 1)
+        this.announce()
+        return null
       }
       this.announce()
       return last

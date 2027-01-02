@@ -1,5 +1,5 @@
 import { cloneDeep, isEqual } from 'es-toolkit'
-import { fromUint8Array, toUint8Array } from 'js-base64'
+import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
 import type {
   NodeType,
@@ -9,9 +9,10 @@ import type {
   VariableCollection
 } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
-import { orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
+import { hasOrderKeyBetween, orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
 import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { isRecord } from '@open-pencil/std/records'
 
 import { PLACE, type Entity, type FlatDocument, type JSONValue } from './types'
 
@@ -41,10 +42,6 @@ export const ROOT = 'root'
 const BYTES = '$bytes'
 const MAP = '$map'
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Keeps files short and stable: a layout engine's 12.000000001 is 12. */
 function roundNumber(value: number): number {
   if (!Number.isFinite(value)) return 0
@@ -54,7 +51,7 @@ function roundNumber(value: number): number {
 
 function channel(value: number): number | null {
   const byte = Math.round(value * 255)
-  return byte >= 0 && byte <= 255 && Math.abs(byte / 255 - value) < 2e-3 ? byte : null
+  return byte >= 0 && byte <= 255 && Math.abs(byte / 255 - value) <= 1e-4 ? byte : null
 }
 
 const COLOR_KEYS = new Set(['r', 'g', 'b', 'a'])
@@ -114,11 +111,16 @@ export function fromJSON(value: JSONValue, key = ''): unknown {
   }
   if (Array.isArray(value)) return value.map((item) => fromJSON(item))
   if (isRecord(value)) {
-    if (typeof value[BYTES] === 'string') return toUint8Array(value[BYTES])
+    if (typeof value[BYTES] === 'string') {
+      return isValid(value[BYTES]) ? toUint8Array(value[BYTES]) : new Uint8Array()
+    }
     if (Array.isArray(value[MAP])) {
-      return new Map(
-        (value[MAP] as [string, JSONValue][]).map(([name, item]) => [name, fromJSON(item, name)])
-      )
+      const entries: [string, unknown][] = []
+      for (const pair of value[MAP]) {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string') continue
+        entries.push([pair[0], fromJSON(pair[1] as JSONValue, pair[0])])
+      }
+      return new Map(entries)
     }
     const record: Record<string, unknown> = {}
     for (const [name, item] of Object.entries(value)) {
@@ -146,20 +148,23 @@ export function defaultEntity(type: NodeType): Entity {
   return entity
 }
 
-export interface LayerLock {
-  /** The kinds of change still allowed; none when empty. */
-  edit: string[]
-  reason?: string
-}
-
 function readLock(entries: SceneNode['pluginData']): JSONValue | undefined {
   const entry = entries.find((item) => item.pluginId === LOCK_PLUGIN && item.key === LOCK_KEY)
   if (!entry) return undefined
   try {
-    return JSON.parse(entry.value) as JSONValue
+    const parsed: unknown = JSON.parse(entry.value)
+    return isJSONValue(parsed) ? parsed : undefined
   } catch {
     return undefined
   }
+}
+
+function isJSONValue(value: unknown): value is JSONValue {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (Array.isArray(value)) return value.every(isJSONValue)
+  if (isRecord(value)) return Object.values(value).every(isJSONValue)
+  return false
 }
 
 /** A layer's plugin data with its lock replaced, or removed when `lock` is null. */
@@ -241,7 +246,6 @@ export function entityCollection(id: string, entity: Entity): VariableCollection
 
 /** The longest run of siblings already in order, whose keys can stay as they are. */
 function keptKeys(ids: readonly string[], keyOf: (id: string) => string | undefined): Set<number> {
-  const best: number[] = []
   const previous: number[] = []
   const tails: number[] = []
   const keys = ids.map(keyOf)
@@ -254,9 +258,10 @@ function keptKeys(ids: readonly string[], keyOf: (id: string) => string | undefi
       if ((keys[tails[middle]] ?? '') < key) low = middle + 1
       else high = middle
     }
+    // A key with nothing below it (such as '!' from parseForma) cannot stay past index 0.
+    if (low === 0 && index > 0 && !hasOrderKeyBetween(null, key)) continue
     previous[index] = low > 0 ? tails[low - 1] : -1
     tails[low] = index
-    best[index] = low
   }
   const kept = new Set<number>()
   for (let index = tails.at(-1) ?? -1; index >= 0; index = previous[index]) kept.add(index)
@@ -292,7 +297,15 @@ export function siblingKeys(
     }
     // The id keeps two layers added at one spot on two computers apart, the same way on both.
     const suffix = id.replace(/[^\x21-\x7e]/g, '').slice(-3)
-    keys.push(orderKeyBetween(keys.at(-1) ?? null, next, suffix))
+    const prev = keys.at(-1) ?? null
+    const candidate = orderKeyBetween(prev, next, suffix)
+    // If no printable key fits strictly before `next`, drop `next` and re-key from here on.
+    if (next !== null && candidate >= next) {
+      for (let after = index + 1; after < ids.length; after++) kept.delete(after)
+      keys.push(orderKeyBetween(prev, null, suffix))
+    } else {
+      keys.push(candidate)
+    }
   }
   return keys
 }
@@ -316,13 +329,8 @@ export function carryOrder(flat: FlatDocument, reference: FlatDocument): FlatDoc
 
 /** Whether a layer is one an instance copies from its component, which the instance rebuilds. */
 export function isInstanceCopy(graph: SceneGraph, node: SceneNode): boolean {
-  for (let id = node.parentId; id; ) {
-    const parent = graph.getNode(id)
-    if (!parent) return false
-    if (parent.type === 'INSTANCE') return true
-    id = parent.parentId
-  }
-  return false
+  if (!node.parentId) return false
+  return graph.closest(node.parentId, (ancestor) => ancestor.type === 'INSTANCE') !== null
 }
 
 /** Whether a copy inside an instance is a slot whose layers are the instance's own. */

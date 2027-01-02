@@ -5,7 +5,8 @@ import {
   parseForma,
   PLACE,
   serializeForma,
-  type FlatDocument
+  type FlatDocument,
+  type ParsedForma
 } from '@praxis/forma'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -38,6 +39,7 @@ export function writeFormaText(graph: SceneGraph, { embed = true } = {}): string
   const known = formaDocuments.get(graph)
   const flat = flattenGraph(graph, known?.flat)
   const id = known?.id ?? formaDocuments.adopt(graph, flat)
+  formaDocuments.set(graph, { id, flat })
   return serializeForma({ id, flat, images: embed ? usedImages(graph) : new Map() })
 }
 
@@ -70,14 +72,16 @@ export interface ReadFormaOptions {
    * the sizes it holds; any other is laid out again.
    */
   laidOut?: (id: string) => Promise<FlatDocument | null>
+  /** Already-parsed document, so callers inspecting metadata first do not parse the file twice. */
+  parsed?: ParsedForma
 }
 
 /** Reads a `.forma` file into a graph laid out and ready to show. */
 export async function readFormaDocument(
   input: ReadDocumentInput,
-  { laidOut }: ReadFormaOptions = {}
+  { laidOut, parsed: given }: ReadFormaOptions = {}
 ) {
-  const parsed = parseForma(new TextDecoder().decode(input.data))
+  const parsed = given ?? parseForma(new TextDecoder().decode(input.data))
   const graph = buildGraph(parsed.flat, parsed.images)
   await readPictures(graph, input.readAsset)
   const pages = graph.getPages(true).map((page) => page.id)

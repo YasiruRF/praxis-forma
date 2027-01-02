@@ -1,3 +1,5 @@
+import { uniq } from 'es-toolkit'
+
 import type { ActorKind, Transaction } from './types'
 
 /** One line of the history: a request to an agent, a run of a person's edits, or one event. */
@@ -33,7 +35,7 @@ function belongs(group: HistoryGroup, older: Transaction): boolean {
 }
 
 function titleOf(entries: readonly Transaction[]): string {
-  const labels = [...new Set(entries.map(({ label }) => label))]
+  const labels = uniq(entries.map(({ label }) => label))
   if (labels.length <= 2) return labels.join(', ')
   return `${labels.slice(0, 2).join(', ')} and ${labels.length - 2} more`
 }

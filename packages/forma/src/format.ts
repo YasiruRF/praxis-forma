@@ -1,9 +1,11 @@
-import { fromUint8Array, toUint8Array } from 'js-base64'
+import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
 import type { NodeType } from '@open-pencil/scene-graph'
 import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
+import { errorMessage } from '@open-pencil/std/errors'
 import { randomHex } from '@open-pencil/std/random'
+import { isRecord } from '@open-pencil/std/records'
 
 import { childrenOf, defaultEntity, ROOT, siblingKeys } from './flat'
 import { PLACE, type Entity, type FlatDocument, type JSONValue } from './types'
@@ -140,11 +142,17 @@ const NODE_TYPES = {
 /** Those worth suggesting to someone writing a file by hand. */
 const COMMON_TYPES = 'FRAME, TEXT, RECTANGLE, ELLIPSE, LINE, POLYGON, STAR, VECTOR, GROUP, COMPONENT, INSTANCE'
 
-function isRecord(value: unknown): value is Record<string, JSONValue> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
+function isNumericColor(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.r === 'number' &&
+    typeof value.g === 'number' &&
+    typeof value.b === 'number' &&
+    (value.a === undefined || typeof value.a === 'number')
+  )
+}
 
 function fullPaint(value: JSONValue): JSONValue {
   if (typeof value === 'string' && HEX.test(value)) {
@@ -163,11 +171,15 @@ function expandShorthand(entity: Entity, type: string): void {
   if (typeof entity.strokes === 'string') entity.strokes = [entity.strokes]
   if (Array.isArray(entity.strokes)) {
     const base = defaultEntity(type as NodeType)
-    entity.strokes = entity.strokes.map((stroke) => ({
-      weight: entity.strokeWeight ?? base.strokeWeight ?? 1,
-      align: entity.strokeAlign ?? base.strokeAlign ?? 'INSIDE',
-      ...(fullPaint(stroke) as Entity)
-    }))
+    entity.strokes = entity.strokes.map((stroke) => {
+      const expanded = fullPaint(stroke)
+      if (!isRecord(expanded)) return expanded
+      return {
+        weight: entity.strokeWeight ?? base.strokeWeight ?? 1,
+        align: entity.strokeAlign ?? base.strokeAlign ?? 'INSIDE',
+        ...expanded
+      }
+    })
   }
   if (Array.isArray(entity.effects)) {
     entity.effects = entity.effects.map((effect) =>
@@ -242,8 +254,14 @@ function readLayer(raw: Record<string, JSONValue>, where: string, problems: stri
     const paints = entity[field]
     if (!Array.isArray(paints)) continue
     for (const paint of paints) {
-      if (!isRecord(paint) || (typeof paint.color === 'string' && !HEX.test(paint.color))) {
-        problems.push(`${where}: a paint in "${field}" needs a colour such as "#0A2540".`)
+      const validType = isRecord(paint) && typeof paint.type === 'string'
+      const validColor =
+        isRecord(paint) &&
+        (paint.color === undefined ||
+          (typeof paint.color === 'string' && HEX.test(paint.color)) ||
+          isNumericColor(paint.color))
+      if (!validType || !validColor) {
+        problems.push(`${where}: a paint in "${field}" needs a type and colour such as "#0A2540".`)
       }
     }
   }
@@ -260,9 +278,7 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
   try {
     data = JSON.parse(text)
   } catch (error) {
-    throw new FormaFormatError('The file is not valid JSON', [
-      error instanceof Error ? error.message : String(error)
-    ])
+    throw new FormaFormatError('The file is not valid JSON', [errorMessage(error)])
   }
   const problems: string[] = []
   const notes: string[] = []
@@ -279,12 +295,25 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
   }
   const root = ROOT
   const flat: FlatDocument = new Map()
-  flat.set('doc', {
-    kind: 'design',
-    colorSpace: 'srgb',
-    ...(isRecord(data.document) ? data.document : {}),
-    root
-  })
+  const rawDoc = isRecord(data.document) ? data.document : {}
+  const docEntity: Entity = { kind: 'design', colorSpace: 'srgb', root }
+  if (rawDoc.kind !== undefined) {
+    if (typeof rawDoc.kind === 'string') docEntity.kind = rawDoc.kind
+    else problems.push('"document.kind" must be a string.')
+  }
+  if (rawDoc.colorSpace !== undefined) {
+    if (typeof rawDoc.colorSpace === 'string') docEntity.colorSpace = rawDoc.colorSpace
+    else problems.push('"document.colorSpace" must be a string.')
+  }
+  if (rawDoc.pluginData !== undefined) {
+    if (Array.isArray(rawDoc.pluginData)) docEntity.pluginData = rawDoc.pluginData
+    else problems.push('"document.pluginData" must be a list.')
+  }
+  if (rawDoc.libraries !== undefined) {
+    if (isRecord(rawDoc.libraries)) docEntity.libraries = rawDoc.libraries as Record<string, JSONValue>
+    else problems.push('"document.libraries" must be a record.')
+  }
+  flat.set('doc', docEntity)
   for (const [name, prefix] of [
     ['collections', 'c:'],
     ['variables', 'v:']
@@ -300,7 +329,11 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
         problems.push(`Every entry in "${name}" needs an "id".`)
         continue
       }
-      const { id, ...entity } = item
+      if (name === 'variables' && !isRecord(item.valuesByMode)) {
+        problems.push(`Variable "${item.id}" needs a "valuesByMode" record.`)
+        continue
+      }
+      const { id, ...entity } = item as Entity
       flat.set(prefix + String(id), entity)
     }
   }
@@ -374,17 +407,21 @@ export function parseForma(text: string, reference?: FlatDocument): ParsedForma 
       }
     }
   }
+  const images = new Map<string, Uint8Array>()
+  if (isRecord(data.images)) {
+    for (const [hash, bytes] of Object.entries(data.images)) {
+      if (typeof bytes !== 'string' || !isValid(bytes)) {
+        problems.push(`Image "${hash}" is not valid base64.`)
+        continue
+      }
+      images.set(hash, toUint8Array(bytes))
+    }
+  }
   if (problems.length > 0) {
     throw new FormaFormatError(
       `The file has ${problems.length === 1 ? 'a problem' : `${problems.length} problems`}`,
       problems.slice(0, 50)
     )
-  }
-  const images = new Map<string, Uint8Array>()
-  if (isRecord(data.images)) {
-    for (const [hash, bytes] of Object.entries(data.images)) {
-      if (typeof bytes === 'string') images.set(hash, toUint8Array(bytes))
-    }
   }
   const id = typeof data.id === 'string' && data.id !== '' ? data.id : randomHex(12)
   return { id, flat, images, notes, version: data.forma }

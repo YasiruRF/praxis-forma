@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit'
+
 import { byUnit } from './diff'
 import { holderKey } from './flat'
 import { PLACE, WHOLE, type Change, type Entity, type FlatDocument } from './types'
@@ -16,25 +18,46 @@ const KIND_OF_UNIT: Record<string, LockKind> = {
 const IMAGE_PAINT = new Set(['IMAGE', 'VIDEO'])
 const NOT_DESIGN = new Set(['guides', 'exportSettings', 'status', 'autoRename'])
 
+function isImagePaint(paint: unknown): boolean {
+  const type = (paint as { type?: unknown } | null)?.type
+  return typeof type === 'string' && IMAGE_PAINT.has(type)
+}
+
+function nonImagePaints(value: unknown): unknown[] {
+  return Array.isArray(value) ? value.filter((paint) => !isImagePaint(paint)) : []
+}
+
 function hasImage(value: unknown): boolean {
-  return (
-    Array.isArray(value) &&
-    value.some((paint: { type?: string } | null) => paint?.type && IMAGE_PAINT.has(paint.type))
-  )
+  return Array.isArray(value) && value.some(isImagePaint)
+}
+
+/** The kind(s) of change one property group's change represents. */
+function changeKinds(unit: string, changes: readonly Change[]): LockKind[] {
+  if (unit === WHOLE) return ['structure']
+  if (unit === 'fill') {
+    const touchesImage = changes.some(({ from, to }) => hasImage(from) || hasImage(to))
+    const touchesOther = changes.some(
+      ({ from, to }) => !isEqual(nonImagePaints(from), nonImagePaints(to))
+    )
+    if (touchesImage && touchesOther) return ['image', 'colour']
+    return [touchesImage ? 'image' : 'colour']
+  }
+  if (unit === 'stroke' || unit === 'effects' || unit === 'valuesByMode') return ['colour']
+  return [KIND_OF_UNIT[unit] ?? 'style']
 }
 
 /** The kind of change one property group's change is. */
 export function changeKind(unit: string, changes: readonly Change[]): LockKind {
-  if (unit === WHOLE) return 'structure'
-  if (unit === 'fill' && changes.some(({ from, to }) => hasImage(from) || hasImage(to))) return 'image'
-  if (unit === 'fill' || unit === 'stroke') return 'colour'
-  if (unit === 'effects') return 'colour'
-  if (unit === 'valuesByMode') return 'colour'
-  return KIND_OF_UNIT[unit] ?? 'style'
+  return changeKinds(unit, changes)[0]
 }
 
 export interface LockRule {
   edit: 'none' | 'all' | LockKind[]
+  reason?: string
+}
+
+export interface EffectiveLockRule {
+  edit: 'none' | LockKind[]
   reason?: string
 }
 
@@ -55,14 +78,14 @@ export function parseLock(value: unknown): LockRule | null {
 }
 
 /** The rule on a layer: its own, or that of the nearest layer above it that has one. */
-export function lockOf(document: FlatDocument, key: string): LockRule | null {
+export function lockOf(document: FlatDocument, key: string): EffectiveLockRule | null {
   const seen = new Set<string>()
   for (let at = key; !seen.has(at); ) {
     seen.add(at)
     const entity: Entity | undefined = document.get(at)
     if (!entity) return null
     const rule = parseLock(entity.lock)
-    if (rule) return rule.edit === 'all' ? null : rule
+    if (rule) return rule.edit === 'all' ? null : { edit: rule.edit, ...(rule.reason !== undefined ? { reason: rule.reason } : {}) }
     const holder = holderKey(document, entity)
     if (!holder) return null
     at = holder
@@ -99,14 +122,14 @@ export function checkLocks(
       for (const change of group) allowed.push(change)
       continue
     }
-    const existing = before.get(e)
     if (unit === 'lock') {
       rejected.push({ changes: group, e, kind: 'lock', reason: 'Only a person can change a lock.' })
       continue
     }
-    const kind = changeKind(unit, group)
-    if (existing && protect.includes(kind)) {
-      rejected.push({ changes: group, e, kind, reason: `This task protects ${kind}.` })
+    const kinds = changeKinds(unit, group)
+    const blockedKind = kinds.find((kind) => protect.includes(kind))
+    if (blockedKind) {
+      rejected.push({ changes: group, e, kind: blockedKind, reason: `This task protects ${blockedKind}.` })
       continue
     }
     // A new layer answers to the layer it goes into, and so does one moved into a locked frame.
@@ -120,21 +143,30 @@ export function checkLocks(
       const holder = holderKey(before, { [PLACE]: first.to })
       if (holder) parents.push(holder)
     }
-    const rule = parents
+    const refusal = parents
       .map((parent) => lockOf(before, parent))
-      .find((lock) => lock && (lock.edit === 'none' || !lock.edit.includes(kind as never)))
-    if (rule) {
-      const why = rule.reason ? `: ${rule.reason}` : ''
-      rejected.push({ changes: group, e, kind, reason: `Locked${why}.` })
+      .flatMap((lock) => {
+        if (!lock) return []
+        const denied = kinds.find((kind) => lock.edit === 'none' || !lock.edit.includes(kind))
+        return denied ? [{ lock, kind: denied }] : []
+      })[0]
+    if (refusal) {
+      const why = refusal.lock.reason ? `: ${refusal.lock.reason}` : ''
+      rejected.push({ changes: group, e, kind: refusal.kind, reason: `Locked${why}.` })
     } else for (const change of group) allowed.push(change)
   }
-  // A layer that could not be added takes what was inside it along.
+  // A layer that could not be added takes what was inside it or moved into it along.
   const refused = new Set(
     rejected.filter(({ changes: [first] }) => first.f === WHOLE && first.to !== undefined).map(({ e }) => e)
   )
   const orphans = (change: Change): boolean => {
-    if (change.f !== WHOLE || change.to === undefined) return false
-    return refused.has(holderKey(before, change.to as Entity) ?? '')
+    if (change.f === WHOLE && change.to !== undefined) {
+      return refused.has(holderKey(before, change.to as Entity) ?? '')
+    }
+    if (change.f === PLACE && Array.isArray(change.to)) {
+      return refused.has(holderKey(before, { [PLACE]: change.to }) ?? '')
+    }
+    return false
   }
   for (let more = refused.size > 0; more; ) {
     const next = allowed.filter(orphans)

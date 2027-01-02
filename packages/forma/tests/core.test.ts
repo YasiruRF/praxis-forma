@@ -8,21 +8,25 @@ import {
   buildGraph,
   carryOrder,
   checkLocks,
+  childrenOf,
   diffDocuments,
   findStartingPoint,
   flattenGraph,
+  FormaFormatError,
   FormaHistory,
   invertChanges,
   memoryStore,
   mergeDocuments,
   parseForma,
   parseTransactions,
+  PLACE,
   refreshFlat,
   planRevert,
   serializeForma,
   serializeTransactions,
   type FlatDocument
 } from '../src'
+import { siblingKeys } from '../src/flat'
 
 // The random histories below take longer than one ordinary test.
 setDefaultTimeout(120_000)
@@ -450,4 +454,175 @@ test('a version is what was there then, though two computers’ edits interleave
   expect(history.versionAt('1')?.get(e)?.fontSize).toBe(20)
   expect(history.versionAt('2')?.get(e)?.fontSize).toBe(30)
   expect(history.versionAt('3')?.get(e)?.fontSize).toBe(40)
+})
+
+describe('regression fixes', () => {
+  test('prepending before index 0 of a parsed file preserves order', () => {
+    const graph = sample()
+    const [frame] = graph.getChildren(graph.getPages()[0].id)
+    const text = serializeForma({ id: 'ord', flat: flattenGraph(graph), images: new Map() })
+    const parsed = parseForma(text).flat
+    const existing = childrenOf(parsed).get(frame.id) ?? []
+    expect(existing.length).toBeGreaterThanOrEqual(2)
+    const reordered = ['new-first', ...existing]
+    const keys = siblingKeys(frame.id, reordered, parsed)
+    for (let i = 1; i < keys.length; i++) {
+      expect(keys[i - 1] < keys[i]).toBe(true)
+    }
+  })
+
+  test('planRevert prevents parent-child cycles and cancels ephemeral add+delete', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const b = graph.createNode('FRAME', page.id, { name: 'B' })
+    const a = graph.createNode('FRAME', b.id, { name: 'A' })
+    const base = flattenGraph(graph)
+    const history = new FormaHistory(base)
+
+    // T1: move A out of B to page
+    graph.insertChildAt(a.id, page.id, 1)
+    const afterT1 = flattenGraph(graph, history.current)
+    const t1 = history.record(afterT1, { actor: { kind: 'agent' }, label: 'Move A', task: 't1' })
+    // T2: move B inside A
+    graph.insertChildAt(b.id, a.id, 0)
+    const afterT2 = flattenGraph(graph, history.current)
+    history.record(afterT2, { actor: { kind: 'person' }, label: 'Move B', join: false })
+
+    const plan = history.planRevert(new Set([t1?.id ?? '']))
+    const after = applyChanges(history.current, plan.changes)
+    const place = after.get(`n:${a.id}`)?.[PLACE]
+    expect(Array.isArray(place) ? place[0] : undefined).not.toBe(b.id)
+    expect(plan.kept.some((item) => item.e === `n:${a.id}` && item.unit === 'place')).toBe(true)
+
+    // Ephemeral layer created and deleted inside one task must not resurrect
+    const g2 = new SceneGraph()
+    const p2 = g2.getPages()[0]
+    const h2 = new FormaHistory(flattenGraph(g2))
+    const temp = g2.createNode('RECTANGLE', p2.id, { name: 'Temp' })
+    const e1 = h2.record(flattenGraph(g2, h2.current), { actor: { kind: 'agent' }, label: 'Add', task: 'eph' })
+    g2.deleteNode(temp.id)
+    const e2 = h2.record(flattenGraph(g2, h2.current), { actor: { kind: 'agent' }, label: 'Del', task: 'eph' })
+    const ephPlan = h2.planRevert(new Set([e1?.id ?? '', e2?.id ?? '']))
+    expect(ephPlan.changes).toEqual([])
+  })
+
+  test('mergeDocuments builds complete conflict.theirs payloads and protects deleted base ids', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const box = graph.createNode('RECTANGLE', page.id, { name: 'Box', x: 10, y: 20 })
+    const base = flattenGraph(graph)
+    const key = `n:${box.id}`
+
+    const ours = applyChanges(base, [{ e: key, f: 'x', from: 10, to: 50 }])
+    const theirs = applyChanges(base, [{ e: key, f: 'y', from: 20, to: 99 }])
+    const merged = mergeDocuments(base, ours, theirs)
+    expect(merged.conflicts).toHaveLength(1)
+    const resolved = applyChanges(merged.merged, merged.conflicts[0].theirs)
+    expect(resolved.get(key)?.x).toBe(10)
+    expect(resolved.get(key)?.y).toBe(99)
+
+    // removed-ours conflict.theirs restores the entity
+    const deleted = applyChanges(base, [{ e: key, f: '*', from: base.get(key) }])
+    const rmOurs = mergeDocuments(base, deleted, theirs)
+    expect(rmOurs.conflicts).toHaveLength(1)
+    const restored = applyChanges(rmOurs.merged, rmOurs.conflicts[0].theirs)
+    expect(restored.has(key)).toBe(true)
+    expect(restored.get(key)?.y).toBe(99)
+  })
+
+  test('parseForma rejects malformed shorthand paints, base64, document, and variables', () => {
+    expect(() =>
+      parseForma('{"forma":1,"pages":[{"type":"CANVAS","children":[{"type":"RECTANGLE","strokes":"red"}]}]}')
+    ).toThrow(FormaFormatError)
+    expect(() =>
+      parseForma('{"forma":1,"pages":[{"type":"CANVAS"}],"images":{"x":"%%%not-base64"}}')
+    ).toThrow(FormaFormatError)
+    expect(() =>
+      parseForma('{"forma":1,"document":{"libraries":"bad"},"pages":[{"type":"CANVAS"}]}')
+    ).toThrow(FormaFormatError)
+    expect(() =>
+      parseForma('{"forma":1,"variables":[{"id":"v1","type":"COLOR"}],"pages":[{"type":"CANVAS"}]}')
+    ).toThrow(FormaFormatError)
+  })
+
+  test('parseTransactions rejects malformed JSONL lines and record removes cancelled entry after adopt', () => {
+    expect(parseTransactions('{"id":"1","changes":[null],"actor":"bad"}\n')).toEqual([])
+    const graph = new SceneGraph()
+    const box = graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Box', x: 5 })
+    const history = new FormaHistory(flattenGraph(graph))
+    const key = `n:${box.id}`
+    const first = history.record(applyChanges(history.current, [{ e: key, f: 'x', from: 5, to: 10 }]), {
+      actor: { kind: 'person' },
+      label: 'Move'
+    })
+    const remote = {
+      id: 'zzzzzzzzz-remote',
+      at: new Date().toISOString(),
+      actor: { kind: 'person' as const, name: 'Remote' },
+      label: 'Remote',
+      changes: []
+    }
+    history.adopt([remote], history.current)
+    const cancelled = history.record(applyChanges(history.current, [{ e: key, f: 'x', from: 10, to: 5 }]), {
+      actor: { kind: 'person' },
+      label: 'Move',
+      join: true
+    })
+    expect(cancelled).toBeNull()
+    expect(history.all.some((entry) => entry.id === remote.id)).toBe(true)
+    expect(history.all.some((entry) => entry.id === first?.id)).toBe(false)
+  })
+
+  test('checkLocks rejects moves into refused frames, protect on additions, and mixed fill edits', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const locked = graph.createNode('FRAME', page.id, { name: 'Locked' })
+    const loose = graph.createNode('RECTANGLE', page.id, { name: 'Loose' })
+    const base = applyChanges(flattenGraph(graph), [
+      { e: `n:${locked.id}`, f: 'lock', to: { edit: ['image'] } }
+    ])
+    const res = checkLocks(base, [
+      { e: 'n:new-frame', f: '*', to: { type: 'FRAME', name: 'N', $place: [locked.id, 'a'] } },
+      { e: `n:${loose.id}`, f: '$place', from: [page.id, 'a'], to: ['new-frame', 'b'] }
+    ])
+    expect(res.allowed).toEqual([])
+    expect(res.rejected.some((item) => item.e === `n:${loose.id}`)).toBe(true)
+
+    const added = checkLocks(
+      base,
+      [{ e: 'n:added', f: '*', to: { type: 'RECTANGLE', name: 'A', $place: [page.id, 'z'] } }],
+      ['structure']
+    )
+    expect(added.allowed).toEqual([])
+
+    const mixed = checkLocks(base, [
+      {
+        e: `n:${locked.id}`,
+        f: 'fills',
+        from: [{ type: 'SOLID', color: '#000000' }],
+        to: [
+          { type: 'SOLID', color: '#FFFFFF' },
+          { type: 'IMAGE', imageHash: 'abc' }
+        ]
+      }
+    ])
+    expect(mixed.allowed).toEqual([])
+  })
+
+  test('applyToGraph handles ancestor/descendant swaps and doc fields', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const a = graph.createNode('FRAME', page.id, { name: 'A' })
+    const b = graph.createNode('FRAME', a.id, { name: 'B' })
+    const base = flattenGraph(graph)
+    const target = applyChanges(base, [
+      { e: `n:${b.id}`, f: '$place', from: [a.id, '!'], to: [page.id, '~'] },
+      { e: `n:${a.id}`, f: '$place', from: [page.id, '!'], to: [b.id, '!'] },
+      { e: 'doc', f: 'kind', from: 'design', to: 'slides' }
+    ])
+    applyToGraph(graph, diffDocuments(base, target), target)
+    expect(graph.getNode(b.id)?.parentId).toBe(page.id)
+    expect(graph.getNode(a.id)?.parentId).toBe(b.id)
+    expect(graph.documentKind).toBe('slides')
+  })
 })

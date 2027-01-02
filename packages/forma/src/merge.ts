@@ -1,6 +1,6 @@
 import { isEqual } from 'es-toolkit'
 
-import { applyChanges, byUnit, diffDocuments, unitOf } from './diff'
+import { applyChanges, byUnit, diffDocuments } from './diff'
 import { holderKey } from './flat'
 import { PLACE, WHOLE, type Change, type Entity, type FlatDocument } from './types'
 
@@ -78,13 +78,16 @@ function separateSharedIds(
   theirs: FlatDocument
 ): FlatDocument {
   const renames = new Map<string, string>()
+  const used = new Set<string>([...base.keys(), ...ours.keys(), ...theirs.keys()])
   for (const [e, entity] of theirs) {
     const mine = ours.get(e)
     if (!e.startsWith('n:') || base.has(e) || !mine || isEqual(mine, entity)) continue
     // The same layer added on both sides and then edited is still one layer.
     if (mine.type === entity.type && mine.name === entity.name) continue
     let copy = 2
-    while (ours.has(`${e}~${copy}`) || theirs.has(`${e}~${copy}`)) copy++
+    while (used.has(`${e}~${copy}`)) copy++
+    const next = `${e}~${copy}`
+    used.add(next)
     renames.set(layerId(e), `${layerId(e)}~${copy}`)
   }
   if (renames.size === 0) return theirs
@@ -151,22 +154,52 @@ export function mergeDocuments(
         if (!ours.has(e)) continue
         if (keptLayers.has(e)) {
           const top = !keptLayers.has(holderKey(ours, ours.get(e)) ?? '')
-          if (top) conflict('removed-theirs', e, WHOLE, [], changes)
-        } else for (const change of changes) accepted.push(change)
+          if (top) {
+            const removals: Change[] = subtree(ours, e)
+              .toReversed()
+              .flatMap((id) => {
+                const entity = ours.get(id)
+                return entity ? [{ e: id, f: WHOLE, from: entity }] : []
+              })
+            conflict('removed-theirs', e, WHOLE, [], removals)
+          }
+        } else if (!keptLayers.has(holderKey(ours, ours.get(e)) ?? '')) {
+          for (const change of changes) accepted.push(change)
+        }
         continue
       }
       const here = ours.get(e)
-      if (!here) for (const change of changes) accepted.push(change)
-      else {
-        // Both sides added this layer: take their fields only where this side has none.
-        for (const difference of diffDocuments(new Map([[e, here]]), new Map([[e, first.to as Entity]]))) {
-          conflict('both-changed', e, unitOf(difference.f), [], [difference])
+      if (!here) {
+        for (const change of changes) accepted.push(change)
+      } else {
+        // Both sides added this layer: keep non-conflicting fields and report one conflict per differing unit.
+        const theirEntity = first.to as Entity
+        const diffs = diffDocuments(new Map([[e, here]]), new Map([[e, theirEntity]]))
+        for (const [diffKey, diffChanges] of byUnit(diffs)) {
+          const [, diffUnit] = diffKey.split('\n')
+          if (diffUnit === WHOLE) continue
+          const missingHere = diffChanges.filter((item) => item.from === undefined && item.to !== undefined)
+          const conflicting = diffChanges.filter((item) => item.from !== undefined)
+          for (const item of missingHere) accepted.push(item)
+          if (conflicting.length > 0) {
+            conflict('both-changed', e, diffUnit, [], conflicting)
+          }
         }
       }
       continue
     }
     if (!ours.has(e)) {
-      conflict('removed-ours', e, unit, [], changes)
+      const restores: Change[] = []
+      const need: string[] = [e]
+      for (let at = holderKey(theirs, theirs.get(e)); at && !ours.has(at); ) {
+        need.push(at)
+        at = holderKey(theirs, theirs.get(at))
+      }
+      for (const id of need.toReversed()) {
+        const entity = theirs.get(id)
+        if (entity) restores.push({ e: id, f: WHOLE, to: entity })
+      }
+      conflict('removed-ours', e, unit, [], restores.length > 0 ? restores : changes)
       continue
     }
     const kept = mine.get(key)
@@ -177,7 +210,24 @@ export function mergeDocuments(
     const same = (a: Change[], b: Change[]) =>
       a.length === b.length &&
       a.every((change) => b.some((other) => other.f === change.f && isEqual(other.to, change.to)))
-    if (!same(kept, changes)) conflict('both-changed', e, unit, kept, changes)
+    if (!same(kept, changes)) {
+      // Build the full unit transition from `ours` to `theirs` so applying `conflict.theirs`
+      // replaces the entire unit cleanly (including fields only `ours` touched).
+      const ourEntity = ours.get(e)
+      const theirEntity = theirs.get(e)
+      const unitFields = new Set([...kept, ...changes].map((change) => change.f))
+      const resolution: Change[] = []
+      for (const field of unitFields) {
+        const from = ourEntity?.[field]
+        const to = theirEntity?.[field]
+        if (isEqual(from, to)) continue
+        const entry: Change = { e, f: field }
+        if (from !== undefined) entry.from = from
+        if (to !== undefined) entry.to = to
+        resolution.push(entry)
+      }
+      conflict('both-changed', e, unit, kept, resolution.length > 0 ? resolution : changes)
+    }
   }
 
   let merged = applyChanges(ours, accepted)

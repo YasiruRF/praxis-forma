@@ -186,7 +186,8 @@ export function applyToGraph(
       const place = target.get(`n:${id}`)?.[PLACE]
       const parent = Array.isArray(place) ? String(place[0]) : ''
       if (filled.has(parent) || !graph.getNode(parent) || target.has(`n:${parent}`)) continue
-      if (pending.size < created.length) slots.add(parent)
+      const slotNode = graph.getNode(parent)
+      if (slotNode && ownsContent(graph, slotNode)) slots.add(parent)
     }
     for (const slot of slots) {
       filled.add(slot)
@@ -201,13 +202,37 @@ export function applyToGraph(
     waiting.clear()
   }
 
-  // Then places, so a layer moved out of one being removed is safe before it goes.
+  // Then places, root-first so ancestor/descendant swaps never hit isDescendant rejection.
   const parents = new Set<string>()
   for (const id of placed) {
     const place = target.get(`n:${id}`)?.[PLACE]
     if (Array.isArray(place)) parents.add(parentOf(place))
   }
-  for (const parent of parents) {
+  const depthOf = (parent: string): number => {
+    let depth = 0
+    let cur = parent === graph.rootId ? ROOT : parent
+    const seen = new Set<string>()
+    while (cur !== ROOT && !seen.has(cur)) {
+      seen.add(cur)
+      const place = target.get(`n:${cur}`)?.[PLACE]
+      if (!Array.isArray(place)) break
+      cur = String(place[0])
+      depth++
+    }
+    return depth
+  }
+  const orderedParents = [...parents].sort((a, b) => depthOf(a) - depthOf(b))
+  // Move any node whose target parent is currently inside it to root temporarily before reinserting.
+  for (const id of placed) {
+    const place = target.get(`n:${id}`)?.[PLACE]
+    if (!Array.isArray(place)) continue
+    const nextParent = parentOf(place)
+    const node = graph.getNode(id)
+    if (node && nextParent !== node.parentId && graph.isDescendant(nextParent, id)) {
+      graph.insertChildAt(id, graph.rootId, graph.getNode(graph.rootId)?.childIds.length ?? 0)
+    }
+  }
+  for (const parent of orderedParents) {
     const listed = children.get(parent === graph.rootId ? ROOT : parent) ?? []
     for (const [index, id] of listed.entries()) {
       const node = graph.getNode(id)
@@ -219,6 +244,7 @@ export function applyToGraph(
   }
   for (const id of removed) if (graph.getNode(id)) graph.deleteNode(id)
 
+  const touchedComponents = new Set<string>()
   for (const [id, names] of fieldChanges) {
     const node = graph.getNode(id)
     const entity = target.get(`n:${id}`)
@@ -241,12 +267,32 @@ export function applyToGraph(
     if (node.type === 'INSTANCE' && ('instanceOverrides' in differing || 'componentId' in differing)) {
       graph.syncInstance(id)
     }
+    const component = graph.closest(id, (ancestor) => ancestor.type === 'COMPONENT')
+    if (component) touchedComponents.add(component.id)
+  }
+  for (const id of [...created, ...placed]) {
+    if (!graph.getNode(id)) continue
+    const component = graph.closest(id, (ancestor) => ancestor.type === 'COMPONENT')
+    if (component) touchedComponents.add(component.id)
+  }
+  if (touchedComponents.size > 0) {
+    graph.reindexInstances()
+    for (const node of [...graph.nodes.values()]) {
+      if (node.type === 'INSTANCE' && node.componentId && touchedComponents.has(node.componentId)) {
+        graph.syncInstance(node.id)
+      }
+    }
   }
   graph.clearAbsPosCache()
 }
 
 function applyDocument(graph: SceneGraph, doc: Entity, field: string) {
+  if (field === 'kind') graph.documentKind = (doc.kind ?? 'design') as DocumentKind
   if (field === 'colorSpace') graph.documentColorSpace = (doc.colorSpace ?? 'srgb') as ColorProfile
+  if (field === 'libraries') {
+    const libraries = doc.libraries ? (fromJSON(doc.libraries) as Record<string, never>) : {}
+    graph.enabledLibraries = new Map(Object.entries(libraries))
+  }
   if (field === 'pluginData') {
     graph.updateNode(graph.rootId, {
       pluginData: fromJSON(doc.pluginData ?? []) as SceneNode['pluginData']

@@ -1,3 +1,5 @@
+import { compact } from 'es-toolkit'
+
 import { byUnit } from './diff'
 import { PLACE, WHOLE, type Change, type Entity, type FlatDocument, type JSONValue } from './types'
 
@@ -108,10 +110,10 @@ export function summarizeChanges(changes: readonly Change[]): string {
     if (f !== WHOLE) changed.add(e)
     else (to === undefined ? removed : added).add(e)
   }
-  const parts = [
-    changed.size > 0 && `${changed.size} changed`,
-    added.size > 0 && `${added.size} added`,
-    removed.size > 0 && `${removed.size} removed`
-  ].filter(Boolean)
+  const parts = compact([
+    changed.size > 0 ? `${changed.size} changed` : null,
+    added.size > 0 ? `${added.size} added` : null,
+    removed.size > 0 ? `${removed.size} removed` : null
+  ])
   return parts.length > 0 ? parts.join(', ') : 'Nothing changed'
 }
