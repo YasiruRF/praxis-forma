@@ -1,11 +1,12 @@
 import type { PrintResult } from '@open-pencil/core/io/formats/pdf/print'
 import { exportPrintPDF, openPressProfile } from '@open-pencil/core/io/formats/pdf/print'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { DEADLINE_MS } from '@open-pencil/std/timing'
 import lcmsURL from 'lcms-wasm/dist/lcms.wasm?url'
 
 import { downloadBlob } from '@/app/document/io/browser'
 import { saveExportedFile } from '@/app/document/export/files'
-import type { EditorStore } from '@/app/editor/active-store'
+import { ownEditorStore, type EditorStore } from '@/app/editor/active-store'
 
 export type PrintColour = 'coated' | 'uncoated' | 'custom' | 'rgb'
 
@@ -25,7 +26,7 @@ export function framesToPrint(store: EditorStore): SceneNode[] {
 }
 
 const fetchBytes = async (url: string) => {
-  const response = await fetch(url)
+  const response = await fetch(url, { signal: AbortSignal.timeout(DEADLINE_MS.slowRequest) })
   if (!response.ok) throw new Error(`Could not load ${url}`)
   return new Uint8Array(await response.arrayBuffer())
 }
@@ -44,6 +45,12 @@ export async function printToPDF(
   store: EditorStore,
   { frames, bleed, marks, colour, custom }: PrintRequest
 ): Promise<PrintResult | null> {
+  // Capture the originating document store before any async fetch so tab switches never mix graphs.
+  const target = ownEditorStore(store)
+  const title = target.state.documentName
+  const graph = target.graph
+  const renderer = target.renderer
+  const ids = frames.map(({ id }) => id)
   const open = async () => {
     if (colour === 'rgb') return null
     if (colour === 'custom' && !custom) throw new Error('Choose the profile your printer gave you.')
@@ -55,14 +62,12 @@ export async function printToPDF(
   }
   const profile = await open()
   try {
-    const title = store.state.documentName
-    const ids = frames.map(({ id }) => id)
-    const result = await exportPrintPDF(store.graph, ids, {
+    const result = await exportPrintPDF(graph, ids, {
       bleed,
       marks,
       profile,
       title,
-      renderer: store.renderer
+      renderer
     })
     const name = `${title || 'Untitled'} print.pdf`
     const saved = await saveExportedFile(

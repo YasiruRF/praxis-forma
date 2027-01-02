@@ -1,15 +1,18 @@
-import { access, readFile, writeFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { parseForma, serializeForma } from '@praxis/forma'
 import { defineCommand } from 'citty'
 
+import { populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import {
   checkForPrint,
   exportPrintPDF,
   openPressProfile,
   POINTS_PER_MM
 } from '@open-pencil/core/io/formats/pdf/print'
+import { writeFileAtomic } from '@open-pencil/core/node/fs'
 import { randomHex } from '@open-pencil/std/random'
 
 import { loadDocument } from '#cli/headless'
@@ -37,7 +40,8 @@ const SIZES: Record<string, [number, number]> = {
 }
 
 function sizeOf(text: string): [number, number] {
-  const named = SIZES[text.toLowerCase()] as [number, number] | undefined
+  const key = text.toLowerCase()
+  const named = Object.hasOwn(SIZES, key) ? SIZES[key] : undefined
   if (named) return named
   const custom = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)(mm|px)?$/i.exec(text)
   if (!custom)
@@ -79,10 +83,14 @@ export const create = defineCommand({
       )
       const from = /^[\w-]+$/.test(args.from) && (await exists(shipped)) ? shipped : args.from
       const { flat, images } = parseForma(await readFile(from, 'utf8'))
-      await writeFile(args.file, serializeForma({ id, flat, images }))
+      await writeFileAtomic(args.file, serializeForma({ id, flat, images }))
     } else {
       const [width, height] = sizeOf(args.size)
-      const frames = Array.from({ length: Math.max(1, Number(args.pages) || 1) }, (_, index) => ({
+      const count = Number(args.pages)
+      if (!Number.isInteger(count) || count < 1) {
+        throw new Error('--pages must be a positive whole number')
+      }
+      const frames = Array.from({ length: count }, (_, index) => ({
         id: `1:${index + 2}`,
         type: 'FRAME',
         name: `${index + 1}`,
@@ -103,7 +111,7 @@ export const create = defineCommand({
       }
       const text = JSON.stringify({ forma: 1, id, document: { kind: 'design' }, pages: [page] })
       const { flat, images } = parseForma(text)
-      await writeFile(args.file, serializeForma({ id, flat, images }))
+      await writeFileAtomic(args.file, serializeForma({ id, flat, images }))
     }
     process.stdout.write(`Made ${args.file}\n`)
   }
@@ -129,6 +137,7 @@ export const printPDF = defineCommand({
   },
   async run({ args }) {
     const graph = await loadDocument(args.file)
+    populateAllFigPages(graph)
     const frames = graph
       .getPages()
       .flatMap((page) => graph.getChildren(page.id))
@@ -137,20 +146,22 @@ export const printPDF = defineCommand({
       )
       .map(({ id }) => id)
     const bleed = Number(args.bleed)
-    if (!(bleed >= 0)) throw new Error('--bleed is a number of millimetres, such as 3')
+    if (!Number.isFinite(bleed) || bleed < 0) {
+      throw new Error('--bleed is a number of millimetres, such as 3')
+    }
     for (const { name, message } of checkForPrint(graph, frames, bleed)) {
       process.stderr.write(`Check ${name}: ${message}\n`)
     }
-    const shipped = PROFILES[args.profile]
+    const shipped = Object.hasOwn(PROFILES, args.profile) ? PROFILES[args.profile] : undefined
     const path = shipped
-      ? fileURLToPath(new URL(`../../../../public/print/${shipped.file}`, import.meta.url))
+      ? fileURLToPath(import.meta.resolve(`@open-pencil/core/assets/print/${shipped.file}`))
       : args.profile
     const profile =
       args.profile === 'rgb'
         ? null
         : await openPressProfile(
             new Uint8Array(await readFile(path)),
-            shipped?.name ?? args.profile
+            shipped?.name ?? basename(args.profile)
           )
     try {
       const { data, pages, inks } = await exportPrintPDF(graph, frames, {
@@ -158,7 +169,7 @@ export const printPDF = defineCommand({
         marks: args.marks,
         profile
       })
-      await writeFile(args.output, data)
+      await writeFileAtomic(args.output, data)
       for (const what of new Set(inks?.leftInRGB))
         process.stderr.write(`Check: ${what} stayed in RGB\n`)
       process.stdout.write(

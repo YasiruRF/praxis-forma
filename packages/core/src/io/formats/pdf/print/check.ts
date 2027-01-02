@@ -1,4 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
+import { tileScale } from '@open-pencil/scene-graph/images'
 
 import { POINTS_PER_MM } from './export'
 
@@ -16,19 +18,51 @@ const SAFE_MM = 3
 /** How near an edge counts as meant to meet it. */
 const TOUCHING = 0.5
 
-/** Pixel size of a PNG or JPEG, read from its header. */
+/** Pixel size of a PNG, JPEG, or WebP, read from its header. */
 function pictureSize(bytes: Uint8Array): { width: number; height: number } | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (bytes.length > 24 && view.getUint32(0) === 0x89504e47) {
     return { width: view.getUint32(16), height: view.getUint32(20) }
   }
+  if (
+    bytes.length >= 30 &&
+    view.getUint32(0) === 0x52494646 &&
+    view.getUint32(8) === 0x57454250
+  ) {
+    const chunk = view.getUint32(12)
+    if (chunk === 0x56503858) {
+      // VP8X extended header: 24-bit little-endian width/height minus 1.
+      const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16))
+      const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16))
+      return { width, height }
+    }
+    if (chunk === 0x5650384c && bytes[20] === 0x2f) {
+      const bits = view.getUint32(21, true)
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 }
+    }
+    if (chunk === 0x56503820 && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+      return { width: view.getUint16(26, true) & 0x3fff, height: view.getUint16(28, true) & 0x3fff }
+    }
+  }
   if (bytes.length < 4 || view.getUint16(0) !== 0xffd8) return null
-  for (let at = 2; at + 9 < bytes.length; ) {
+  for (let at = 2; at < bytes.length; ) {
     if (bytes[at] !== 0xff) return null
-    const marker = bytes[at + 1]
-    const frame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)
-    if (frame) return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) }
-    at += 2 + view.getUint16(at + 2)
+    while (at < bytes.length && bytes[at] === 0xff) at++
+    if (at >= bytes.length) return null
+    const marker = bytes[at++]
+    // Standalone markers with no length field (RST0-7, TEM, SOI, EOI).
+    if ((marker >= 0xd0 && marker <= 0xd9) || marker === 0x01) {
+      if (marker === 0xd9) return null
+      continue
+    }
+    if (at + 2 > bytes.length) return null
+    const length = view.getUint16(at)
+    if (length < 2 || at + length > bytes.length) return null
+    const isFrame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)
+    if (isFrame && at + 7 <= bytes.length) {
+      return { width: view.getUint16(at + 5), height: view.getUint16(at + 3) }
+    }
+    at += length
   }
   return null
 }
@@ -50,7 +84,7 @@ export function checkForPrint(
   for (const frameId of frameIds) {
     const frame = graph.getNode(frameId)
     if (!frame) continue
-    const origin = graph.getAbsolutePosition(frameId)
+    const frameBounds = getAxisAlignedWorldBounds(frame, graph)
     for (const node of [frame, ...layersIn(graph, frame)]) {
       const add = (kind: PrintProblem['kind'], message: string) =>
         problems.push({ kind, id: node.id, name: node.name, message })
@@ -58,9 +92,19 @@ export function checkForPrint(
         if (fill.type !== 'IMAGE' || !fill.visible || !fill.imageHash) continue
         const bytes = graph.images.get(fill.imageHash)
         const size = bytes && pictureSize(bytes)
-        if (!size) continue
-        const across = size.width / node.width
-        const down = size.height / node.height
+        if (!size || node.width <= 0 || node.height <= 0) continue
+        let across = size.width / node.width
+        let down = size.height / node.height
+        if (fill.imageScaleMode === 'TILE') {
+          const factor = tileScale(fill)
+          across /= factor
+          down /= factor
+        } else if (fill.imageScaleMode === 'CROP' && fill.imageTransform) {
+          const sx = Math.hypot(fill.imageTransform.m00, fill.imageTransform.m10)
+          const sy = Math.hypot(fill.imageTransform.m01, fill.imageTransform.m11)
+          if (sx > 0) across *= sx
+          if (sy > 0) down *= sy
+        }
         const dpi = Math.round(
           72 * (fill.imageScaleMode === 'FIT' ? Math.max(across, down) : Math.min(across, down))
         )
@@ -69,12 +113,12 @@ export function checkForPrint(
         }
       }
       if (node === frame) continue
-      const at = graph.getAbsolutePosition(node.id)
+      const bounds = getAxisAlignedWorldBounds(node, graph)
       const gaps = [
-        at.x - origin.x,
-        at.y - origin.y,
-        origin.x + frame.width - at.x - node.width,
-        origin.y + frame.height - at.y - node.height
+        bounds.x - frameBounds.x,
+        bounds.y - frameBounds.y,
+        frameBounds.x + frameBounds.width - (bounds.x + bounds.width),
+        frameBounds.y + frameBounds.height - (bounds.y + bounds.height)
       ]
       const painted = node.fills.some(({ visible }) => visible)
       if (node.type === 'TEXT') {

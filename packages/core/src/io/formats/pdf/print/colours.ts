@@ -1,4 +1,4 @@
-/// <reference path="./lcms-wasm.d.ts" />
+import type { LcmsInstance } from 'lcms-wasm'
 
 /** Press inks for screen colours, by an ICC profile a printer names or supplies. */
 export interface PressProfile {
@@ -10,24 +10,8 @@ export interface PressProfile {
   close(): void
 }
 
-interface Lcms {
-  cmsOpenProfileFromMem(bytes: Uint8Array, size: number): number
-  cmsCreate_sRGBProfile(): number
-  cmsCreateTransform(
-    from: number,
-    fromType: number,
-    to: number,
-    toType: number,
-    intent: number,
-    flags: number
-  ): number
-  cmsDoTransform(transform: number, input: Uint8Array, count: number): Uint8Array
-  cmsDeleteTransform(transform: number): void
-  cmsCloseProfile(profile: number): void
-}
-
 interface LcmsModule {
-  instantiate(options?: { wasmBinary?: Uint8Array }): Promise<Lcms>
+  instantiate(options?: { wasmBinary?: Uint8Array }): Promise<LcmsInstance>
   TYPE_RGB_8: number
   TYPE_CMYK_8: number
   INTENT_RELATIVE_COLORIMETRIC: number
@@ -59,27 +43,36 @@ export async function openPressProfile(
   if (ascii(bytes, 16, 4) !== 'CMYK') {
     throw new PressProfileError(`${name} is not a CMYK profile, so it cannot describe a press`)
   }
-  const module = (await import('lcms-wasm')) as unknown as LcmsModule
+  const module: LcmsModule = await import('lcms-wasm')
   const lcms = await module.instantiate(wasm ? { wasmBinary: wasm } : undefined)
   const press = lcms.cmsOpenProfileFromMem(bytes, bytes.length)
+  if (!press) throw new PressProfileError(`${name} cannot be used to convert colours to inks`)
   const screen = lcms.cmsCreate_sRGBProfile()
-  const transform =
-    press &&
-    lcms.cmsCreateTransform(
-      screen,
-      module.TYPE_RGB_8,
-      press,
-      module.TYPE_CMYK_8,
-      module.INTENT_RELATIVE_COLORIMETRIC,
-      module.cmsFLAGS_BLACKPOINTCOMPENSATION
-    )
-  if (!transform) throw new PressProfileError(`${name} cannot be used to convert colours to inks`)
+  if (!screen) {
+    lcms.cmsCloseProfile(press)
+    throw new PressProfileError(`${name} cannot be used to convert colours to inks`)
+  }
+  const transform = lcms.cmsCreateTransform(
+    screen,
+    module.TYPE_RGB_8,
+    press,
+    module.TYPE_CMYK_8,
+    module.INTENT_RELATIVE_COLORIMETRIC,
+    module.cmsFLAGS_BLACKPOINTCOMPENSATION
+  )
+  if (!transform) {
+    lcms.cmsCloseProfile(press)
+    lcms.cmsCloseProfile(screen)
+    throw new PressProfileError(`${name} cannot be used to convert colours to inks`)
+  }
   // Large pictures go through in parts, as the engine copies each into its own memory.
   const PART = 1 << 20
+  let closed = false
   return {
     name,
     bytes,
     convert(rgb) {
+      if (closed) throw new PressProfileError(`${name} has been closed`)
       const count = Math.floor(rgb.length / 3)
       const inks = new Uint8Array(count * 4)
       for (let at = 0; at < count; at += PART) {
@@ -90,6 +83,8 @@ export async function openPressProfile(
       return inks
     },
     close() {
+      if (closed) return
+      closed = true
       lcms.cmsDeleteTransform(transform)
       lcms.cmsCloseProfile(press)
       lcms.cmsCloseProfile(screen)

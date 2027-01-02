@@ -113,7 +113,18 @@ export function convertToInks(
 
   const convertImage = (ref: PDFRef, stream: PDFRawStream) => {
     const { dict } = stream
-    const rgb = isDCT(dict) ? decodeJpeg(stream.contents) : decodePDFRawStream(stream).decode()
+    const bits = look(dict.get(name('BitsPerComponent')))
+    if (bits instanceof PDFNumber && bits.asNumber() !== 8) {
+      report.leftInRGB.push('a picture')
+      return
+    }
+    let rgb: Uint8Array | null
+    try {
+      rgb = isDCT(dict) ? decodeJpeg(stream.contents) : decodePDFRawStream(stream).decode()
+    } catch {
+      report.leftInRGB.push('a picture')
+      return
+    }
     if (!rgb) {
       report.leftInRGB.push('a picture')
       return
@@ -125,11 +136,12 @@ export function convertToInks(
   }
 
   const done = new Set<PDFObject>()
-  /** Whether the function now gives inks. */
-  const convertFunction = (value: PDFObject | undefined): boolean => {
+  /** Whether a function graph can convert to CMYK without partially mutating dictionaries. */
+  const canConvertFunction = (value: PDFObject | undefined, seen = new Set<PDFObject>()): boolean => {
     const fn = look(value)
     if (!fn) return false
-    if (done.has(fn)) return true
+    if (done.has(fn) || seen.has(fn)) return true
+    seen.add(fn)
     const dict = fn instanceof PDFStream ? fn.dict : fn
     if (fn instanceof PDFArray || !(dict instanceof PDFDict)) return false
     const type = look(dict.get(name('FunctionType')))
@@ -138,17 +150,49 @@ export function convertToInks(
       for (const end of ['C0', 'C1']) {
         const colour = look(dict.get(name(end)))
         if (!(colour instanceof PDFArray) || colour.size() !== 3) return false
+        if (!colour.asArray().every((part) => look(part) instanceof PDFNumber)) return false
+      }
+      return true
+    }
+    if (kind === 3) {
+      const parts = look(dict.get(name('Functions')))
+      return parts instanceof PDFArray && parts.asArray().every((part) => canConvertFunction(part, seen))
+    }
+    if (kind === 4 && fn instanceof PDFRawStream && value instanceof PDFRef) {
+      try {
+        const program = new TextDecoder('latin1').decode(decodePDFRawStream(fn).decode())
+        return program.lastIndexOf('}') !== -1
+      } catch {
+        return false
+      }
+    }
+    return false
+  }
+  /** Whether the function now gives inks. */
+  const convertFunction = (value: PDFObject | undefined): boolean => {
+    const fn = look(value)
+    if (!fn) return false
+    if (done.has(fn)) return true
+    if (!canConvertFunction(value)) return false
+    const dict = fn instanceof PDFStream ? fn.dict : fn
+    if (fn instanceof PDFArray || !(dict instanceof PDFDict)) return false
+    const type = look(dict.get(name('FunctionType')))
+    const kind = type instanceof PDFNumber ? type.asNumber() : -1
+    if (kind === 2) {
+      for (const end of ['C0', 'C1']) {
+        const colour = look(dict.get(name(end))) as PDFArray
         const [r, g, b] = colour.asArray().map((part) => (look(part) as PDFNumber).asNumber())
         dict.set(name(end), context.obj([...inkOf(r, g, b)]))
       }
       dict.delete(name('Range'))
     } else if (kind === 3) {
-      const parts = look(dict.get(name('Functions')))
-      if (!(parts instanceof PDFArray) || !parts.asArray().every(convertFunction)) return false
+      const parts = look(dict.get(name('Functions'))) as PDFArray
+      for (const part of parts.asArray()) convertFunction(part)
       dict.delete(name('Range'))
     } else if (kind === 4 && fn instanceof PDFRawStream && value instanceof PDFRef) {
       const program = new TextDecoder('latin1').decode(decodePDFRawStream(fn).decode())
       const end = program.lastIndexOf('}')
+      if (end === -1) return false
       dict.set(name('Range'), context.obj([0, 1, 0, 1, 0, 1, 0, 1]))
       const inks = `${program.slice(0, end)} ${cornerProgram(inkOf)}}`
       rewrite(value, dict, new TextEncoder().encode(inks))

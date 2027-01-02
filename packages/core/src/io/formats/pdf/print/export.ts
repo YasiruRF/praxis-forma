@@ -100,10 +100,19 @@ async function drawSheets(
             const frame = sheet.getNode(id)
             if (!pageId || !frame) continue
             const { width, height, name } = frame
+            if (width <= 0 || height <= 0) continue
+            // Print each sheet upright in its own local frame coordinates so rotated/flipped
+            // frames never shift outside the clip rectangle.
+            if (frame.rotation !== 0 || frame.flipX || frame.flipY) {
+              sheet.updateNode(id, { rotation: 0, flipX: false, flipY: false })
+            }
             prepareSelectionRenderGraph(graph, sheet, pageId, [id])
             extendFrame(sheet, id, bleed)
-            const canvas = pdf.beginPage(width + around * 2, height + around * 2)
+            const pageW = Math.ceil(width + around * 2)
+            const pageH = Math.ceil(height + around * 2)
+            const canvas = pdf.beginPage(pageW, pageH)
             if (!canvas) throw new Error('The PDF was closed before its pages were drawn')
+            if (bleed > 0) renderer.invalidateNodePicture(id)
             canvas.save()
             const edge = around - bleed
             canvas.clipRect(
@@ -114,30 +123,37 @@ async function drawSheets(
             const at = sheet.getAbsolutePosition(id)
             canvas.translate(edge - at.x, edge - at.y)
             const target = { canvas, rasterPixelsPerDeviceUnit: scale }
-            withExportPatternTiles(renderer, sheet, () =>
-              drawingExport(renderer.images, target, () =>
-                renderer.renderSceneToCanvas(canvas, sheet, pageId)
+            try {
+              withExportPatternTiles(renderer, sheet, () =>
+                drawingExport(renderer.images, target, () =>
+                  renderer.renderSceneToCanvas(canvas, sheet, pageId)
+                )
               )
-            )
-            canvas.restore()
-            if (marks) {
+            } finally {
+              canvas.restore()
+              if (bleed > 0) renderer.invalidateNodePicture(id)
+            }
+            if (marks && !profile) {
               const paint = new ck.Paint()
-              paint.setStyle(ck.PaintStyle.Stroke)
-              paint.setStrokeWidth(0.25)
-              paint.setColor(ck.BLACK)
-              const far = { x: around + width, y: around + height }
-              const end = (MARKS_MM - MARK_LENGTH_MM) * POINTS_PER_MM
-              const total = { x: around * 2 + width, y: around * 2 + height }
-              const stop = end + MARK_LENGTH_MM * POINTS_PER_MM - 2
-              for (const x of [around, far.x]) {
-                canvas.drawLine(x, end, x, stop, paint)
-                canvas.drawLine(x, total.y - end, x, total.y - stop, paint)
+              try {
+                paint.setStyle(ck.PaintStyle.Stroke)
+                paint.setStrokeWidth(0.25)
+                paint.setColor(ck.BLACK)
+                const far = { x: around + width, y: around + height }
+                const end = (MARKS_MM - MARK_LENGTH_MM) * POINTS_PER_MM
+                const total = { x: around * 2 + width, y: around * 2 + height }
+                const stop = end + MARK_LENGTH_MM * POINTS_PER_MM - 2
+                for (const x of [around, far.x]) {
+                  canvas.drawLine(x, end, x, stop, paint)
+                  canvas.drawLine(x, total.y - end, x, total.y - stop, paint)
+                }
+                for (const y of [around, far.y]) {
+                  canvas.drawLine(end, y, stop, y, paint)
+                  canvas.drawLine(total.x - end, y, total.x - stop, y, paint)
+                }
+              } finally {
+                paint.delete()
               }
-              for (const y of [around, far.y]) {
-                canvas.drawLine(end, y, stop, y, paint)
-                canvas.drawLine(total.x - end, y, total.x - stop, y, paint)
-              }
-              paint.delete()
             }
             pdf.endPage()
             pages.push({ name, width: width / POINTS_PER_MM, height: height / POINTS_PER_MM })
@@ -145,13 +161,16 @@ async function drawSheets(
         })
       )
     )
-    if (pages.length === 0) throw new Error('There is no frame to print')
+    if (pages.length === 0) {
+      pdf.abort()
+      throw new Error('There is no frame to print')
+    }
     drawn = pdf.close()
   } finally {
     pdf.delete()
   }
   if (!drawn) throw new Error('The PDF was closed before its pages were written')
-  return { ...(await finish(renderer, drawn, { around, bleed, profile, pages })), pages }
+  return { ...(await finish(renderer, drawn, { around, bleed, marks, profile, pages })), pages }
 }
 
 /** Marks where the sheet is cut, and sets its colours in inks. */
@@ -161,16 +180,18 @@ async function finish(
   {
     around,
     bleed,
+    marks,
     profile,
     pages
   }: {
     around: number
     bleed: number
+    marks: boolean
     profile: PressProfile | null
     pages: PrintResult['pages']
   }
 ): Promise<Pick<PrintResult, 'data' | 'inks'>> {
-  const { PDFDocument, PDFName, PDFString } = await import('pdf-lib')
+  const { PDFDocument, PDFHexString, PDFName, cmyk } = await import('pdf-lib')
   const { convertToInks } = await import('./convert')
   const doc = await PDFDocument.load(drawn, { updateMetadata: false })
   for (const [index, page] of doc.getPages().entries()) {
@@ -187,12 +208,42 @@ async function finish(
   let inks: InkReport | null = null
   if (profile) {
     inks = convertToInks(doc, profile, (bytes) => decodePicture(renderer, bytes))
+    if (marks) {
+      // Draw Registration marks (1 1 1 1 K) over every separation plate for CMYK press output.
+      const registration = cmyk(1, 1, 1, 1)
+      const end = (MARKS_MM - MARK_LENGTH_MM) * POINTS_PER_MM
+      const stop = end + MARK_LENGTH_MM * POINTS_PER_MM - 2
+      for (const [index, page] of doc.getPages().entries()) {
+        const width = pages[index].width * POINTS_PER_MM
+        const height = pages[index].height * POINTS_PER_MM
+        const pageH = page.getHeight()
+        const farX = around + width
+        const totalY = around * 2 + height
+        const drawLine = (x1: number, y1: number, x2: number, y2: number) =>
+          page.drawLine({
+            start: { x: x1, y: pageH - y1 },
+            end: { x: x2, y: pageH - y2 },
+            thickness: 0.25,
+            color: registration
+          })
+        for (const x of [around, farX]) {
+          drawLine(x, end, x, stop)
+          drawLine(x, totalY - end, x, totalY - stop)
+        }
+        const farY = around + height
+        const totalX = around * 2 + width
+        for (const y of [around, farY]) {
+          drawLine(end, y, stop, y)
+          drawLine(totalX - end, y, totalX - stop, y)
+        }
+      }
+    }
     const embedded = doc.context.register(doc.context.flateStream(profile.bytes, { N: 4 }))
     const intent = doc.context.obj({
       Type: 'OutputIntent',
       S: 'GTS_PDFX',
-      OutputConditionIdentifier: PDFString.of(profile.name),
-      Info: PDFString.of(profile.name),
+      OutputConditionIdentifier: PDFHexString.fromText(profile.name),
+      Info: PDFHexString.fromText(profile.name),
       DestOutputProfile: embedded
     })
     doc.catalog.set(PDFName.of('OutputIntents'), doc.context.obj([intent]))
@@ -203,21 +254,24 @@ async function finish(
 function decodePicture({ ck }: SkiaRenderer, bytes: Uint8Array): Uint8Array | null {
   const image = ck.MakeImageFromEncoded(bytes)
   if (!image) return null
-  const info = {
-    width: image.width(),
-    height: image.height(),
-    colorType: ck.ColorType.RGBA_8888,
-    alphaType: ck.AlphaType.Unpremul,
-    colorSpace: ck.ColorSpace.SRGB
+  try {
+    const info = {
+      width: image.width(),
+      height: image.height(),
+      colorType: ck.ColorType.RGBA_8888,
+      alphaType: ck.AlphaType.Unpremul,
+      colorSpace: ck.ColorSpace.SRGB
+    }
+    const pixels = image.readPixels(0, 0, info)
+    if (!pixels) return null
+    const rgb = new Uint8Array(info.width * info.height * 3)
+    for (let from = 0, to = 0; to < rgb.length; from += 4) {
+      rgb[to++] = pixels[from]
+      rgb[to++] = pixels[from + 1]
+      rgb[to++] = pixels[from + 2]
+    }
+    return rgb
+  } finally {
+    image.delete()
   }
-  const pixels = image.readPixels(0, 0, info)
-  image.delete()
-  if (!pixels) return null
-  const rgb = new Uint8Array(info.width * info.height * 3)
-  for (let from = 0, to = 0; to < rgb.length; from += 4) {
-    rgb[to++] = pixels[from]
-    rgb[to++] = pixels[from + 1]
-    rgb[to++] = pixels[from + 2]
-  }
-  return rgb
 }

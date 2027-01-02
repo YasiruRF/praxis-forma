@@ -7,9 +7,9 @@ import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { checkForPrint, exportPrintPDF, openPressProfile, POINTS_PER_MM } from '#core/io/formats/pdf/print'
 import { contentInInks } from '#core/io/formats/pdf/print/content'
 
-const PROFILE = new URL('../../../../../../../public/print/FOGRA39L_coated.icc', import.meta.url)
-const coated = async () =>
-  openPressProfile(new Uint8Array(await Bun.file(PROFILE).arrayBuffer()), 'FOGRA39L coated')
+const PROFILE = new URL('../../../../../assets/print/FOGRA39L_coated.icc', import.meta.url)
+const coated = async (name = 'FOGRA39L coated') =>
+  openPressProfile(new Uint8Array(await Bun.file(PROFILE).arrayBuffer()), name)
 
 const solid = (r: number, g: number, b: number): Fill => ({
   type: 'SOLID',
@@ -84,8 +84,37 @@ describe('print PDF', () => {
     expect({ ...graph.getNode(frame.id) }).toEqual(before)
   })
 
-  test('refuses a profile that is not for a press', () => {
-    expect(openPressProfile(new Uint8Array(200), 'x.icc')).rejects.toThrow('not an ICC profile')
+  test('refuses a profile that is not for a press', async () => {
+    await expect(openPressProfile(new Uint8Array(200), 'x.icc')).rejects.toThrow('not an ICC profile')
+  })
+
+  test('keeps BleedBox and TrimBox inside MediaBox when marks are off', async () => {
+    const { graph, frame } = card()
+    const { data } = await exportPrintPDF(graph, [frame.id], { bleed: 3, marks: false, profile: null })
+    const doc = await PDFDocument.load(data)
+    const [sheet] = doc.getPages()
+    const bleed = sheet.getBleedBox()
+    const trim = sheet.getTrimBox()
+    expect(bleed.x).toBeGreaterThanOrEqual(0)
+    expect(bleed.y).toBeGreaterThanOrEqual(0)
+    expect(bleed.x + bleed.width).toBeLessThanOrEqual(sheet.getWidth())
+    expect(bleed.y + bleed.height).toBeLessThanOrEqual(sheet.getHeight())
+    expect(trim.x).toBeGreaterThanOrEqual(bleed.x)
+    expect(trim.y).toBeGreaterThanOrEqual(bleed.y)
+  })
+
+  test('exports rotated frames and escapes OutputIntent names with parens, backslashes, and Unicode', async () => {
+    const { graph, frame } = card()
+    graph.updateNode(frame.id, { rotation: 180 })
+    const profile = await coated('ISO (Coated) \\ München')
+    const { data, inks } = await exportPrintPDF(graph, [frame.id], { bleed: 0, marks: true, profile })
+    profile.close()
+    // Repeated close must be idempotent; convert after close must throw.
+    profile.close()
+    expect(() => profile.convert(new Uint8Array([0, 0, 0]))).toThrow('closed')
+    expect(inks?.leftInRGB).toEqual([])
+    const doc = await PDFDocument.load(data)
+    expect(doc.getPages()).toHaveLength(1)
   })
 
   test('finds artwork that stops at the cut', () => {
@@ -93,10 +122,48 @@ describe('print PDF', () => {
     const problems = checkForPrint(graph, [frame.id], 3)
     expect(problems.map(({ kind, name }) => [kind, name])).toEqual([['no-bleed', 'Edge']])
   })
+
+  test('uses world bounds for rotated text and skips JPEG 0xFF fill bytes when reading DPI', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const frame = graph.createNode('FRAME', page.id, { name: 'F', width: 200, height: 200 })
+    // Rotated 90 deg near top-left so unrotated corner misses near-edge or measures wrong gap
+    graph.createNode('TEXT', frame.id, {
+      name: 'Side',
+      x: 10,
+      y: 20,
+      width: 60,
+      height: 12,
+      fontSize: 10,
+      rotation: 90
+    })
+    // Minimal JPEG with SOI, legal 0xFF fill bytes before SOF0 (10x10 px)
+    const jpeg = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x0a, 0x00, 0x0a, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9
+    ])
+    graph.images.set('img1', jpeg)
+    graph.createNode('RECTANGLE', frame.id, {
+      name: 'Photo',
+      x: 50,
+      y: 50,
+      width: 72,
+      height: 72,
+      fills: [{ type: 'IMAGE', imageHash: 'img1', imageScaleMode: 'FILL', opacity: 1, visible: true }]
+    })
+    const problems = checkForPrint(graph, [frame.id], 3)
+    expect(problems.some((p) => p.kind === 'low-resolution' && p.name === 'Photo')).toBe(true)
+    expect(problems.some((p) => p.kind === 'near-edge' && p.name === 'Side')).toBe(true)
+  })
 })
 
 test('only operators change, never text that looks like one', () => {
   const source = '(1 0 0 rg) Tj /rg gs 1 0 0 rg <0102> Tj .5 .5 .5 RG'
   const out = contentInInks(new TextEncoder().encode(source), () => [0, 1, 1, 0])
   expect(new TextDecoder().decode(out)).toBe('(1 0 0 rg) Tj /rg gs 0 1 1 0 k <0102> Tj 0 1 1 0 K')
+})
+
+test('handles PDF dictionaries containing > inside literal strings without breaking stream parsing', () => {
+  const source = '/Span << /ActualText (a > b 1 0 0 rg) >> BDC 1 0 0 rg EMC'
+  const out = contentInInks(new TextEncoder().encode(source), () => [0, 1, 1, 0])
+  expect(new TextDecoder().decode(out)).toBe('/Span << /ActualText (a > b 1 0 0 rg) >> BDC 0 1 1 0 k EMC')
 })

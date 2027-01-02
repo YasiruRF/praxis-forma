@@ -44,8 +44,9 @@ export function contentInInks(bytes: Uint8Array, inkOf: InkOf): Uint8Array {
       at++
       // A name or a hexadecimal string is one token with what opens it.
       if (byte === code('/')) while (at < bytes.length && !DELIMITER.has(bytes[at])) at++
-      if (byte === code('<') && bytes[at] !== code('<')) {
-        while (at < bytes.length && bytes[at] !== code('>')) at++
+      if (byte === code('<')) {
+        if (bytes[at] === code('<')) at++
+        else while (at < bytes.length && bytes[at] !== code('>')) at++
       }
       continue
     }
