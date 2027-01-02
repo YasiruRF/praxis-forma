@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { LOCK_KINDS, parseLock, withLock, type LockKind, type LockRule } from '@praxis/forma'
 
@@ -67,14 +67,22 @@ function allow(kind: LockKind, on: boolean) {
   write({ ...rule.value, edit })
 }
 
-const reason = computed({
-  get: () => rule.value?.reason ?? '',
-  set: (text) => {
-    if (!rule.value) return
-    const { reason: _old, ...rest } = rule.value
-    write(text.trim() ? { ...rest, reason: text.trim() } : rest)
-  }
-})
+const draftReason = ref('')
+watch(
+  () => [node.value?.id, rule.value?.reason] as const,
+  ([, next]) => {
+    draftReason.value = next ?? ''
+  },
+  { immediate: true }
+)
+
+function commitReason() {
+  if (!rule.value) return
+  const trimmed = draftReason.value.trim()
+  if (trimmed === (rule.value.reason ?? '')) return
+  const { reason: _old, ...rest } = rule.value
+  write(trimmed ? { ...rest, reason: trimmed } : rest)
+}
 
 const kindNames: Record<LockKind, string> = {
   text: 'Text',
@@ -103,10 +111,13 @@ const kindNames: Record<LockKind, string> = {
     <AppInput
       v-if="mode !== 'open'"
       :key="node.id"
-      v-model.lazy="reason"
+      v-model="draftReason"
       class="mt-2"
       placeholder="Why, so the agent knows"
       aria-label="Reason for the lock"
+      @change="commitReason"
+      @blur="commitReason"
+      @keydown.enter="commitReason"
     />
     <p v-if="mode !== 'open'" class="mt-1.5" :class="ui.sub()">
       Applies to everything inside this layer too. You can always edit it.

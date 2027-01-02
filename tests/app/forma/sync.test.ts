@@ -250,4 +250,28 @@ describe('syncing', () => {
     expect(sync.problem.value?.code).toBe('sign-in')
     expect(sync.busy.value).toBeNull()
   })
+
+  test('saves open designs on cold-start pull before status is loaded and synthesizes closed conflict cache', async () => {
+    const { flat, text, set } = poster()
+    let writtenCache: string | null = null
+    const closedClash = {
+      path: 'other.forma',
+      base: text(flat),
+      ours: text(set({ text: 'Mine' })),
+      theirs: text(set({ text: 'Theirs' })),
+      cache: null
+    }
+    const { sync, calls } = project({
+      fetch: async () => ({ ours: 'a', theirs: 'b', behind: 1, clashes: [closedClash] }),
+      merge: async (_document, { merged }) => {
+        writtenCache = merged[0]?.cache ?? null
+        return []
+      }
+    })
+    // Intentionally do NOT call refreshQuietly() first.
+    await sync.pull()
+    expect(calls).toContain('save')
+    expect(writtenCache).not.toBeNull()
+    expect(writtenCache ?? '').toContain('Theirs')
+  })
 })

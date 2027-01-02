@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
-import { shallowRef } from 'vue'
 
 import { IS_TAURI } from '@open-pencil/core/constants'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 
@@ -9,8 +9,8 @@ import { keepSkill, refreshSkills } from './library'
 import { isSkillsFolderTrusted, skillPreferences } from './preferences'
 import { skillFromUpload, type StoredSkill } from './sources/uploaded'
 
-/** Whether the dialog to write guidelines shows, for the chat's menu to open. */
-export const guidelinesDialogOpen = shallowRef(false)
+/** Matches `MAX_SKILL_FILE_BYTES` in `desktop/src/agents/skills.rs`. */
+const MAX_SKILL_FILE_BYTES = 256 * 1024
 
 const ADDABLE = /\.(zip|skill|md|markdown|txt)$/i
 
@@ -60,6 +60,9 @@ export class SkillFileError extends Error {
  */
 export async function skillFromFile(file: File): Promise<StoredSkill> {
   if (/\.(md|markdown|txt)$/i.test(file.name)) {
+    if (file.size > MAX_SKILL_FILE_BYTES) {
+      throw new SkillFileError(`${file.name} was not added. It is too large.`)
+    }
     const text = await file.text()
     if (!text.trim()) throw new SkillFileError(`${file.name} is empty.`)
     if (!/^\uFEFF?---\r?\n/.test(text)) {
@@ -94,16 +97,33 @@ type WrittenSkill = { status: 'exists' } | { status: 'written'; root: string; al
  * Saves a skill where the open document's project keeps them, so it is shared with the designs,
  * or in the app when there is no project: in the browser, or before the document is saved.
  */
-export async function addSkill(skill: StoredSkill, replace = false): Promise<AddedSkill> {
-  const document = IS_TAURI ? (getActiveEditorStoreOrNull()?.getDocumentFilePath() ?? null) : null
+export async function addSkill(
+  skill: StoredSkill,
+  replace = false,
+  documentPath?: string | null
+): Promise<AddedSkill> {
+  const document = IS_TAURI
+    ? (documentPath !== undefined
+        ? documentPath
+        : (getActiveEditorStoreOrNull()?.getDocumentFilePath() ?? null))
+    : null
   if (!document) return { status: (await keepSkill(skill, replace)) ? 'app' : 'exists' }
-  const written = await invoke<WrittenSkill>('write_project_skill', {
-    document,
-    name: skillName(skill.name),
-    skillFile: skill.skillFile,
-    files: skill.files,
-    replace
-  })
+  let written: WrittenSkill
+  try {
+    written = await invoke<WrittenSkill>('write_project_skill', {
+      document,
+      name: skillName(skill.name),
+      skillFile: skill.skillFile,
+      files: skill.files,
+      replace
+    })
+  } catch (error) {
+    // A document saved directly in the home folder has no project folder; keep the skill in the app.
+    if (errorMessage(error) === 'The document is not in a project folder.') {
+      return { status: (await keepSkill(skill, replace)) ? 'app' : 'exists' }
+    }
+    throw error
+  }
   if (written.status === 'exists') return { status: 'exists' }
   const preferences = skillPreferences.value
   // A folder with only what this person added is theirs to trust. One that came with other

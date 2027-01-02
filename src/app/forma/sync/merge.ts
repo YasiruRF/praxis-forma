@@ -1,4 +1,4 @@
-import { FormaFormatError, mergeFormaTexts } from '@praxis/forma'
+import { FormaFormatError, mergeFormaTexts, type FlatDocument } from '@praxis/forma'
 
 import { listConflicts, type OpenConflict } from '@/app/forma/conflicts'
 import type { Clash } from '@/app/forma/sync/native'
@@ -7,6 +7,7 @@ export interface MergedDesign {
   path: string
   text: string
   cache: string | null
+  merged: FlatDocument
   conflicts: OpenConflict[]
 }
 
@@ -22,6 +23,7 @@ export function mergeDesign({ path, base, ours, theirs, cache }: Clash): MergedD
       path,
       text: merge.text,
       cache,
+      merged: merge.merged,
       conflicts: listConflicts(merge.conflicts, merge.merged)
     }
   } catch (error) {

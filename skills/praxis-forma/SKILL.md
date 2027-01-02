@@ -14,7 +14,7 @@ A `.forma` file is JSON with one layer on each line. Edit it as text, or use the
 3. Read `design.md`, then decide the one thing a viewer must see first. Plan the grid and type sizes before placing layers.
 4. Edit the file. `format.md` has the fields.
 5. `forma check NAME.forma`. Fix everything it reports.
-6. Look at it: `openpencil export NAME.forma -o preview.png`, then open the picture. Fix overlaps, clipped text, weak contrast and uneven spacing. Repeat until you would send it.
+6. Look at it: run `forma print NAME.forma -o preview.pdf` (or export from the Praxis Forma app), then inspect the output. Fix overlaps, clipped text, weak contrast and uneven spacing. Repeat until you would send it.
 7. For print, read `print.md`.
 
 ## Rules

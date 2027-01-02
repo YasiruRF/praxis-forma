@@ -27,7 +27,7 @@ const MODEL_PROVIDER_ADAPTERS = {
         fetch: runtime.fetch,
         headers: {
           'X-OpenRouter-Title': 'Praxis Forma',
-          'HTTP-Referer': 'https://github.com/open-pencil/open-pencil'
+          'HTTP-Referer': 'https://github.com/YasiruRF/praxis-forma'
         }
       })
       return provider(profileModelID(config))

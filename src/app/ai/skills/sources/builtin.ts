@@ -1,7 +1,7 @@
 import { CODEGEN_PROMPT } from '@open-pencil/core/tools'
 
-import designRules from '../../../../../skills/praxis-forma/design.md?raw'
-import printRules from '../../../../../skills/praxis-forma/print.md?raw'
+import designRules from '#skills/praxis-forma/design.md?raw'
+import printRules from '#skills/praxis-forma/print.md?raw'
 import type { Skill } from '../types'
 
 /** Nothing to read: a built-in skill is its instructions, with no folder behind it. */

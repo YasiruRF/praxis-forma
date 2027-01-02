@@ -437,3 +437,23 @@ test('an undo the agent heard about while it worked is not reported again', asyn
   await actions.submit(send('Next'))
   expect(lastRequest(chat)).not.toContain(UNDONE_CALLS_CONTEXT_MARKER)
 })
+
+test('undoing a separate revert and making a new edit keeps the original turn applied', async () => {
+  const { card, chat, actions } = setup()
+  await actions.submit(send('Wider'))
+  editor.store.updateNodeWithUndo(card.id, { x: 77 }, 'Move')
+  expect(turnEdits('reply-1')?.separable).toBe(true)
+
+  await actions.revert('reply-1')
+  expect(width(card.id)).toBe(100)
+  expect(undone(chat, 'reply-1')).toEqual(['call-1'])
+
+  // Undo the separate revert, then push a new edit so the redo stack clears.
+  editor.store.undoAction()
+  expect(width(card.id)).toBe(200)
+  expect(undone(chat, 'reply-1')).toEqual([])
+
+  editor.store.updateNodeWithUndo(card.id, { x: 99 }, 'Move again')
+  expect(undone(chat, 'reply-1')).toEqual([])
+  expect(turnEdits('reply-1')?.undone).toBe(0)
+})

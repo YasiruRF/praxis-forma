@@ -7,8 +7,10 @@ import {
 } from '@praxis/forma'
 import { invoke } from '@tauri-apps/api/core'
 import type { DBSchema } from 'idb'
+import * as v from 'valibot'
 
 import { randomHex } from '@open-pencil/std/random'
+import { isRecord } from '@open-pencil/std/records'
 
 import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
 import { isTauri } from '@/app/tauri/env'
@@ -20,6 +22,14 @@ export interface SavedState {
   /** Clashes the person had not decided yet, as the session keeps them. */
   conflicts?: readonly unknown[]
 }
+
+const savedStateSchema = v.object({
+  flat: v.array(v.tuple([v.string(), v.record(v.string(), v.any())])),
+  seen: v.array(v.string()),
+  conflicts: v.optional(v.array(v.unknown()))
+})
+
+const savedLineSchema = v.pipe(v.string(), v.parseJson(), savedStateSchema)
 
 export interface KeptHistory {
   transactions: Transaction[]
@@ -56,23 +66,43 @@ function writeSaved({ flat, seen, conflicts = [] }: SavedState): string {
 
 function readSaved(text: string | null | undefined): SavedState | null {
   if (!text) return null
-  try {
-    const { flat, seen, conflicts } = JSON.parse(text) as {
-      flat: [string, Entity][]
-      seen: string[]
-      conflicts?: unknown[]
-    }
-    return { flat: new Map(flat), seen: new Set(seen), conflicts }
-  } catch {
-    // Only a cache: without it, the file is taken as the history left it.
-    return null
+  const parsed = v.safeParse(savedLineSchema, text)
+  if (!parsed.success) return null
+  const entries = parsed.output.flat.map(
+    ([key, entity]) => [key, entity as Entity] as [string, Entity]
+  )
+  return {
+    flat: new Map(entries),
+    seen: new Set(parsed.output.seen),
+    conflicts: parsed.output.conflicts
   }
 }
 
-/** A kept state with `conflicts` added to what is left to decide, or null where none is kept. */
-export function withConflicts(cache: string | null, conflicts: readonly unknown[]): string | null {
-  const saved = readSaved(cache)
-  return saved && writeSaved({ ...saved, conflicts: [...(saved.conflicts ?? []), ...conflicts] })
+function conflictKey(item: unknown): string | null {
+  if (!isRecord(item)) return null
+  return typeof item.e === 'string' && typeof item.unit === 'string'
+    ? `${item.e}\n${item.unit}`
+    : null
+}
+
+/** A kept state with `conflicts` added (deduplicated by layer/unit), synthesized when `cache` is absent. */
+export function withConflicts(
+  cache: string | null,
+  conflicts: readonly unknown[],
+  merged?: FlatDocument
+): string | null {
+  const saved = readSaved(cache) ?? (merged ? { flat: merged, seen: new Set<string>() } : null)
+  if (!saved) return null
+  const incoming = new Set(conflicts.map(conflictKey).filter((key): key is string => key !== null))
+  const kept = (saved.conflicts ?? []).filter((item) => {
+    const key = conflictKey(item)
+    return key === null || !incoming.has(key)
+  })
+  return writeSaved({
+    ...saved,
+    flat: merged ?? saved.flat,
+    conflicts: [...kept, ...conflicts]
+  })
 }
 
 interface Sidecar {

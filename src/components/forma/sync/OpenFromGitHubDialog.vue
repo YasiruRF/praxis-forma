@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { open } from '@tauri-apps/plugin-dialog'
 import { filename } from 'pathe/utils'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import { errorMessage } from '@open-pencil/std/errors'
 
@@ -10,9 +10,12 @@ import { nativeSync, toSyncError, type SyncError } from '@/app/forma/sync/native
 import { openFileFromPath } from '@/app/shell/menu/files'
 import { toast } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppDialogCancel from '@/components/ui/dialog/AppDialogCancel.vue'
 import AppFormDialog from '@/components/ui/dialog/AppFormDialog.vue'
+import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppFormField from '@/components/ui/input/AppFormField.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 
 import GitHubSignIn from './GitHubSignIn.vue'
 
@@ -23,6 +26,13 @@ const busy = ref(false)
 const problem = shallowRef<SyncError | null>(null)
 const copied = shallowRef<{ folder: string; designs: string[] } | null>(null)
 
+watch(openFromGitHubDialogOpen, (isOpen) => {
+  if (!isOpen) return
+  copied.value = null
+  problem.value = null
+  address.value = ''
+})
+
 const asksToSignIn = computed(
   () => problem.value?.code === 'sign-in' || problem.value?.code === 'not-found'
 )
@@ -32,15 +42,8 @@ async function pickFolder() {
   if (typeof picked === 'string') parent.value = picked
 }
 
-function close() {
-  openFromGitHubDialogOpen.value = false
-  copied.value = null
-  problem.value = null
-  address.value = ''
-}
-
 async function show(path: string) {
-  close()
+  openFromGitHubDialogOpen.value = false
   try {
     await openFileFromPath(path)
   } catch (error) {
@@ -82,16 +85,15 @@ async function copy() {
       <template v-else>
         <p class="mb-2">Which design do you want to open?</p>
         <div class="max-h-64 overflow-y-auto rounded-md border border-border">
-          <button
-            v-for="design in copied.designs"
-            :key="design"
-            type="button"
-            class="block w-full cursor-pointer truncate border-b border-border px-2 py-1.5 text-start last:border-0 hover:bg-hover"
-            :title="design"
-            @click="show(design)"
-          >
-            {{ filename(design) }}
-          </button>
+          <Tip v-for="design in copied.designs" :key="design" :text="design">
+            <button
+              type="button"
+              class="block w-full cursor-pointer truncate border-b border-border px-2 py-1.5 text-start last:border-0 hover:bg-hover"
+              @click="show(design)"
+            >
+              {{ filename(design) }}
+            </button>
+          </Tip>
         </div>
       </template>
     </div>
@@ -101,23 +103,27 @@ async function copy() {
       </AppFormField>
       <div class="flex min-w-0 items-center gap-2">
         <AppButton size="sm" variant="outline" @click="pickFolder">Choose folder…</AppButton>
-        <span class="min-w-0 truncate text-muted" :title="parent ?? undefined">
-          {{ parent ?? 'The project goes into a new folder there.' }}
+        <Tip v-if="parent" :text="parent">
+          <span class="min-w-0 truncate text-muted">{{ parent }}</span>
+        </Tip>
+        <span v-else class="min-w-0 truncate text-muted">
+          The project goes into a new folder there.
         </span>
       </div>
       <div v-if="problem" data-test-id="forma-clone-problem">
-        <p class="font-medium">
-          {{
+        <AppAlert
+          tone="error"
+          :heading="
             asksToSignIn
               ? 'GitHub did not find this project, or needs you to sign in.'
               : problem.message
-          }}
-        </p>
+          "
+        />
         <GitHubSignIn v-if="asksToSignIn" @done="copy" />
       </div>
     </div>
     <template #footer>
-      <AppButton variant="ghost" @click="close">{{ copied ? 'Close' : 'Cancel' }}</AppButton>
+      <AppDialogCancel :disabled="busy">{{ copied ? 'Close' : 'Cancel' }}</AppDialogCancel>
       <AppButton
         v-if="!copied"
         type="submit"

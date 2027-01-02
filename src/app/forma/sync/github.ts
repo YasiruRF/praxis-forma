@@ -18,3 +18,7 @@ export const openFromGitHubDialogOpen = ref(false)
 
 export const keepGitHubToken = (token: string) =>
   appCredentialServices.manager.set(GITHUB_TOKEN, token.trim())
+
+export const clearGitHubToken = () => appCredentialServices.manager.clear(GITHUB_TOKEN)
+
+export const githubTokenStatus = () => appCredentialServices.manager.status(GITHUB_TOKEN)

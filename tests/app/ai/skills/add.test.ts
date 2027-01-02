@@ -45,6 +45,9 @@ test('only skills and writing are taken from a drop, and empty or broken files s
     ['a.md', 'b.ZIP', 'c.skill', 'd.txt'].every((name) => isSkillFile(new File([], name)))
   ).toBe(true)
   expect(['a.fig', 'b.png', 'c.forma'].some((name) => isSkillFile(new File([], name)))).toBe(false)
-  expect(skillFromFile(new File(['  '], 'a.md'))).rejects.toThrow('is empty')
-  expect(skillFromFile(new File(['no'], 'a.zip'))).rejects.toThrow('was not added')
+  await expect(skillFromFile(new File(['  '], 'a.md'))).rejects.toThrow('is empty')
+  await expect(skillFromFile(new File(['no'], 'a.zip'))).rejects.toThrow('was not added')
+  await expect(skillFromFile(new File(['x'.repeat(256 * 1024 + 1)], 'huge.md'))).rejects.toThrow(
+    'too large'
+  )
 })

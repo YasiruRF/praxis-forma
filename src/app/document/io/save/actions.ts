@@ -180,8 +180,13 @@ export function createSaveActions({
     }
     if (downloadName) {
       return withProgress(async (progress) => {
-        const { stream, version, written } = await buildVersionedFigStream()
-        await download(downloadName, progress.track(stream))
+        const { stream, version, written, failed } = await buildVersionedFigStream()
+        try {
+          await download(downloadName, progress.track(stream))
+        } catch (error) {
+          failed?.()
+          throw error
+        }
         await keepHistory(written)
         await finishDownload(version)
         return true
@@ -275,8 +280,13 @@ export function createSaveActions({
       },
       () =>
         withProgress(async (progress) => {
-          const { stream, version, written } = await buildVersionedFigStream()
-          await download(filename, progress.track(stream))
+          const { stream, version, written, failed } = await buildVersionedFigStream()
+          try {
+            await download(filename, progress.track(stream))
+          } catch (error) {
+            failed?.()
+            throw error
+          }
           await keepHistory(written)
           if (forgetFile) {
             setSourceIdentity({ handle: null, path: null })

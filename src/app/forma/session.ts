@@ -12,6 +12,7 @@ import {
   invertChanges,
   mergeDocuments,
   parseForma,
+  parseLock,
   refreshFlat,
   replay,
   unitOf,
@@ -32,6 +33,7 @@ import type { Editor } from '@open-pencil/core'
 import { hasReaderSession, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import { formaDocuments, writeFormaText } from '@open-pencil/core/io/formats/forma'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { createMutex } from '@open-pencil/std/async'
 import { randomHex } from '@open-pencil/std/random'
 
 import { useCollabIdentity } from '@/app/collab/identity'
@@ -67,6 +69,9 @@ const SETTLE_MS = 400
 
 /** How long a sync's change of the file may take to be noticed here. */
 const SYNC_ARRIVES_MS = 10_000
+
+/** How long `idle()` waits between checks for an in-progress edit or drag to finish. */
+const IDLE_POLL_MS = 100
 
 const AGENT_LABEL = /^(AI|Agent|WebMCP|MCP): /
 
@@ -121,6 +126,8 @@ export function createFormaSession(editor: Editor) {
   let teamMerge: string | null = null
   /** Until when a change of the file is taken for a sync's, which says itself what it brought. */
   let syncedUntil = 0
+  let disposed = false
+  const mutex = createMutex()
   let settling: ReturnType<typeof setTimeout> | undefined
   let stopHistory: () => void = () => undefined
 
@@ -138,6 +145,8 @@ export function createFormaSession(editor: Editor) {
     undoOfStep = new Map()
     conflicts.value = []
     agent = null
+    teamMerge = null
+    syncedUntil = 0
     const from = opened.get(graph)
     opened.delete(graph)
     place = from?.place ?? null
@@ -155,7 +164,9 @@ export function createFormaSession(editor: Editor) {
     const made = new FormaHistory(from?.file ?? flat)
     if (from) {
       const { saved: last } = from.kept
-      const transactions = from.kept.transactions.toSorted((a, b) => (a.id < b.id ? -1 : 1))
+      const byId = new Map<string, Transaction>()
+      for (const item of from.kept.transactions) byId.set(item.id, item)
+      const transactions = [...byId.values()].toSorted((a, b) => (a.id < b.id ? -1 : 1))
       const known = transactions.filter((item) => last?.seen.has(item.id))
       // What the file should say: what this computer saved, with what others recorded since.
       const expected = last ? replay(last.flat, known, transactions) : from.file
@@ -274,10 +285,18 @@ export function createFormaSession(editor: Editor) {
     })
   ]
 
+  const isDisposed = () => disposed
+
   /** Waits out a drag, a tool's edit, or typing, so nothing lands in the middle of it. */
-  async function idle() {
+  async function idle(graph: SceneGraph) {
     const { undo } = editor
-    while (undo.isRecording || undo.isDrafting || editor.state.editingTextId) await wait(100)
+    while (
+      !isDisposed() &&
+      editor.graph === graph &&
+      (undo.isRecording || undo.isDrafting || editor.state.editingTextId)
+    ) {
+      await wait(IDLE_POLL_MS)
+    }
   }
 
   /** Makes `changes` in the open document as one undo step, laid out and with its fonts loaded. */
@@ -327,9 +346,14 @@ export function createFormaSession(editor: Editor) {
     settle()
     const current = history.value
     const { graph } = editor
-    let id = formaDocuments.get(graph)?.id ?? formaDocuments.adopt(graph, current.current)
+    const previousKnown = formaDocuments.get(graph)
+    const previousId = previousKnown?.id ?? formaDocuments.adopt(graph, current.current)
+    const previousPlace = place
+    const previousSaved = saved
+    const originalPending = current.takePending()
+    let id = previousId
     let target = historyPlace(path, id)
-    let batch = current.takePending()
+    let batch = originalPending
     const moved = place !== null && place.key !== target.key
     if (moved) {
       id = randomHex(12)
@@ -344,16 +368,23 @@ export function createFormaSession(editor: Editor) {
       text,
       /** The file is written: keeps the history that led to it. */
       async written() {
-        place = target
-        saved = { flat, seen, conflicts: conflicts.value }
+        const nextSaved: SavedState = { flat, seen, conflicts: conflicts.value }
         try {
-          await target.save(batch, saved)
+          await target.save(batch, nextSaved)
+          place = target
+          saved = nextSaved
         } catch (error) {
-          current.putBack(batch)
+          if (moved) formaDocuments.set(graph, { id: previousId, flat: previousKnown?.flat ?? current.current })
+          place = previousPlace
+          saved = previousSaved
+          current.putBack(originalPending)
           throw error
         }
       },
-      failed: () => current.putBack(moved ? [] : batch)
+      failed() {
+        if (moved) formaDocuments.set(graph, { id: previousId, flat: previousKnown?.flat ?? current.current })
+        current.putBack(originalPending)
+      }
     }
   }
 
@@ -363,98 +394,122 @@ export function createFormaSession(editor: Editor) {
    * difference is listed for them to choose. Returns null when the file is another document.
    */
   async function mergeText(text: string) {
-    const current = history.value
-    const known = formaDocuments.get(editor.graph)
-    if (!current || !known) return null
-    const parsed = parseForma(text)
-    if (parsed.id !== known.id) return null
-    await idle()
-    settle()
-    const { graph } = editor
-    for (const [hash, bytes] of parsed.images) {
-      if (!graph.images.has(hash)) graph.images.set(hash, bytes)
-    }
-    const recorded = new Set(current.all.map((item) => item.id))
-    const kept = await place?.load().catch(() => null)
-    if (editor.graph !== graph || history.value !== current) return null
-    const fresh = (kept?.transactions ?? []).filter((item) => !recorded.has(item.id))
-    const ours = current.current
-    const base =
-      findStartingPoint(parsed.flat, [...current.recentVersions(60, saved ?? undefined)]) ?? ours
-    const theirs = carryOrder(parsed.flat, base)
-    const merge = mergeDocuments(base, ours, theirs)
-    const fromTeam = teamMerge === text
-    teamMerge = null
-    const explained =
-      fromTeam ||
-      (fresh.length > 0 &&
-        diffDocuments(
-          applyChanges(
-            base,
-            fresh.flatMap(({ changes }) => changes)
-          ),
-          theirs
-        ).length === 0)
-    // Someone's own recorded work passes the locks it was made under; an unexplained edit does not.
-    const { allowed, rejected } = explained
-      ? { allowed: merge.changes, rejected: [] }
-      : checkLocks(ours, merge.changes)
-    const target = applyChanges(ours, allowed)
-    current.adopt(fresh, current.current)
-    if (allowed.length > 0) {
-      const names = [...new Set(fresh.map(({ actor }) => actor.name).filter(Boolean))]
-      const from = names.length > 0 ? ` from ${names.join(', ')}` : ''
-      await apply(allowed, target, {
-        actor: explained ? { kind: 'system' } : { kind: 'outside' },
-        label: explained ? `Merged changes${from}` : 'Outside edit'
-      })
-    }
-    // A later outside edit starts from this version of the file, whatever was kept here.
-    saved = { flat: theirs, seen: new Set([...(saved?.seen ?? []), ...fresh.map(({ id }) => id)]) }
-    const now = current.current
-    const left: OpenConflict[] = [
-      ...listConflicts(merge.conflicts, now),
-      ...rejected.map(({ e, changes }, index) => ({
-        id: `locked-${index}-${e}`,
-        kind: 'locked' as const,
-        e,
-        unit: changes[0].f === WHOLE ? WHOLE : unitOf(changes[0].f),
-        theirs: changes,
-        ours: pickCurrent(changes, now)
-      }))
-    ]
-    addConflicts(left)
-    return {
-      changed: allowed.length,
-      conflicts: left.length,
-      fromSync: Date.now() < syncedUntil,
-      /** Whether the document now says exactly what the file does. */
-      same: diffDocuments(current.current, carryOrder(theirs, current.current)).length === 0
-    }
+    return mutex.run(async () => {
+      const current = history.value
+      const { graph } = editor
+      const known = formaDocuments.get(graph)
+      if (!current || !known) return null
+      const parsed = parseForma(text)
+      if (parsed.id !== known.id) return null
+      await idle(graph)
+      if (disposed || editor.graph !== graph || history.value !== current) return null
+      settle()
+      for (const [hash, bytes] of parsed.images) {
+        if (!graph.images.has(hash)) graph.images.set(hash, bytes)
+      }
+      const recorded = new Set(current.all.map((item) => item.id))
+      const kept = await place?.load().catch(() => null)
+      if (disposed || editor.graph !== graph || history.value !== current) return null
+      const fresh = (kept?.transactions ?? []).filter((item) => !recorded.has(item.id))
+      const ours = current.current
+      const base =
+        findStartingPoint(parsed.flat, [...current.recentVersions(60, saved ?? undefined)]) ?? ours
+      const theirs = carryOrder(parsed.flat, base)
+      const merge = mergeDocuments(base, ours, theirs)
+      const fromSync = Date.now() < syncedUntil
+      const fromTeam = teamMerge === text || fromSync
+      teamMerge = null
+      const explained =
+        fromTeam ||
+        (fresh.length > 0 &&
+          diffDocuments(
+            applyChanges(
+              base,
+              fresh.flatMap(({ changes }) => changes)
+            ),
+            theirs
+          ).length === 0)
+      // Someone's own recorded work passes the locks it was made under; an unexplained edit does not.
+      const { allowed, rejected } = explained
+        ? { allowed: merge.changes, rejected: [] }
+        : checkLocks(ours, merge.changes)
+      const target = applyChanges(ours, allowed)
+      current.adopt(fresh, current.current)
+      if (allowed.length > 0) {
+        const names = [...new Set(fresh.map(({ actor }) => actor.name).filter(Boolean))]
+        const from = names.length > 0 ? ` from ${names.join(', ')}` : ''
+        await apply(allowed, target, {
+          actor: explained ? { kind: 'system' } : { kind: 'outside' },
+          label: explained ? `Merged changes${from}` : 'Outside edit'
+        })
+      }
+      // A later outside edit starts from this version of the file, whatever was kept here.
+      saved = {
+        flat: theirs,
+        seen: new Set([...(saved?.seen ?? []), ...fresh.map(({ id }) => id)]),
+        conflicts: conflicts.value
+      }
+      const now = current.current
+      const left: OpenConflict[] = [
+        ...listConflicts(merge.conflicts, now),
+        ...rejected.map(({ e, changes }, index) => ({
+          id: `locked-${index}-${e}`,
+          kind: 'locked' as const,
+          e,
+          unit: changes[0].f === WHOLE ? WHOLE : unitOf(changes[0].f),
+          theirs: changes,
+          ours: pickCurrent(changes, now)
+        }))
+      ]
+      addConflicts(left)
+      return {
+        changed: allowed.length,
+        conflicts: left.length,
+        fromSync,
+        /** Whether the document now says exactly what the file does. */
+        same: diffDocuments(current.current, carryOrder(theirs, current.current)).length === 0
+      }
+    })
+  }
+
+  function persistConflicts() {
+    if (!place || !saved) return
+    const nextSaved: SavedState = { ...saved, conflicts: conflicts.value }
+    saved = nextSaved
+    void place.save([], nextSaved).catch((error: unknown) => {
+      console.warn('[Forma] Could not save conflicts:', error)
+    })
   }
 
   /** Lists differences for the person to decide, each in place of an older one about the same thing. */
   function addConflicts(left: readonly OpenConflict[]) {
+    if (left.length === 0) return
     const again = new Set(left.map(({ e, unit }) => `${e}\n${unit}`))
     conflicts.value = [
       ...conflicts.value.filter(({ e, unit }) => !again.has(`${e}\n${unit}`)),
       ...left
     ]
+    persistConflicts()
   }
 
   function dismissConflict(id: string) {
-    conflicts.value = conflicts.value.filter((item) => item.id !== id)
+    const next = conflicts.value.filter((item) => item.id !== id)
+    if (next.length === conflicts.value.length) return
+    conflicts.value = next
+    persistConflicts()
   }
 
   async function takeTheirs(id: string) {
-    const conflict = conflicts.value.find((item) => item.id === id)
-    const current = history.value
-    if (!conflict || !current) return
-    dismissConflict(id)
-    settle()
-    const target = applyChanges(current.current, conflict.theirs)
-    const changes = diffDocuments(current.current, target)
-    await apply(changes, target, { actor: person(), label: 'Use the outside version' })
+    return mutex.run(async () => {
+      const conflict = conflicts.value.find((item) => item.id === id)
+      const current = history.value
+      if (!conflict || !current) return
+      settle()
+      const target = applyChanges(current.current, conflict.theirs)
+      const changes = diffDocuments(current.current, target)
+      await apply(changes, target, { actor: person(), label: 'Use the outside version' })
+      dismissConflict(id)
+    })
   }
 
   function planUndo(ids: ReadonlySet<string>): RevertPlan {
@@ -464,13 +519,15 @@ export function createFormaSession(editor: Editor) {
 
   /** Takes back only these entries, leaving everything changed after them. */
   async function undoEntries(ids: ReadonlySet<string>, name: string): Promise<RevertPlan> {
-    const plan = planUndo(ids)
-    const current = history.value
-    if (!current || plan.changes.length === 0) return plan
-    const target = applyChanges(current.current, plan.changes)
-    const [first] = ids
-    await apply(plan.changes, target, { actor: person(), label: `Undo: ${name}`, reverts: first })
-    return plan
+    return mutex.run(async () => {
+      const plan = planUndo(ids)
+      const current = history.value
+      if (!current || plan.changes.length === 0) return plan
+      const target = applyChanges(current.current, plan.changes)
+      const [first] = ids
+      await apply(plan.changes, target, { actor: person(), label: `Undo: ${name}`, reverts: first })
+      return plan
+    })
   }
 
   /** Whether the history has each of these undo steps, so they can be taken back on their own. */
@@ -486,13 +543,15 @@ export function createFormaSession(editor: Editor) {
   }
 
   async function restore(id: string, name: string) {
-    settle()
-    const current = history.value
-    const version = current?.versionAt(id)
-    if (!current || !version) return
-    const changes = diffDocuments(current.current, version)
-    if (changes.length === 0) return
-    await apply(changes, version, { actor: person(), label: `Restore: ${name}` })
+    return mutex.run(async () => {
+      settle()
+      const current = history.value
+      const version = current?.versionAt(id)
+      if (!current || !version) return
+      const changes = diffDocuments(current.current, version)
+      if (changes.length === 0) return
+      await apply(changes, version, { actor: person(), label: `Restore: ${name}` })
+    })
   }
 
   /** The document just before or after `id`, for a picture of it. */
@@ -529,18 +588,75 @@ export function createFormaSession(editor: Editor) {
     agent = { name, task: task ?? (goesOn && agent ? agent.task : randomHex(6)), at: now }
   }
 
+  function hasNodeLock(nodeId: string): boolean {
+    const found = editor.graph.closest(nodeId, (node) =>
+      node.pluginData.some((item) => item.pluginId === 'praxis-forma' && item.key === 'lock')
+    )
+    return found !== null
+  }
+
   /**
    * Throws when what changed since the last recording breaks a lock, for a tool to be rolled back
    * with the reason. Sizes that only layout changed are nobody's edit.
    */
   function assertUnlocked() {
+    if (authored.size === 0) return
     const current = history.value
-    if (!current || authored.size === 0) return
+    if (!current) {
+      // On .fig files (no history recorded yet), still enforce any praxis-forma lock on touched nodes.
+      for (const id of authored) {
+        const node = editor.graph.getNode(id)
+        const lockEntry = node?.pluginData.find(
+          (item) => item.pluginId === 'praxis-forma' && item.key === 'lock'
+        )
+        if (lockEntry || hasNodeLock(id)) {
+          const rule = lockEntry ? parseLock(safeParseLock(lockEntry.value)) : null
+          if (rule?.edit !== 'all') {
+            const flat = new Map([
+              [
+                `n:${id}`,
+                {
+                  type: node?.type ?? 'FRAME',
+                  name: node?.name ?? id,
+                  lock: rule ? { edit: rule.edit, ...(rule.reason ? { reason: rule.reason } : {}) } : { edit: 'none' }
+                }
+              ]
+            ])
+            throw new LockedError(
+              [
+                {
+                  e: `n:${id}`,
+                  kind: 'structure',
+                  reason: rule?.reason ? `Locked: ${rule.reason}.` : 'Locked.',
+                  changes: []
+                }
+              ],
+              flat
+            )
+          }
+        }
+      }
+      return
+    }
     const before = current.current
-    if (![...before.values()].some((entity) => entity.lock !== undefined)) return
+    const beforeHasLock = [...before.values()].some((entity) => entity.lock !== undefined)
+    const authoredHasLock = [...authored].some((id) =>
+      editor.graph
+        .getNode(id)
+        ?.pluginData.some((item) => item.pluginId === 'praxis-forma' && item.key === 'lock')
+    )
+    if (!beforeHasLock && !authoredHasLock) return
     const next = refreshFlat(editor.graph, before, authored)
     const { rejected } = checkLocks(before, diffDocuments(before, next))
     if (rejected.length > 0) throw new LockedError(rejected, before)
+  }
+
+  function safeParseLock(text: string): unknown {
+    try {
+      return JSON.parse(text)
+    } catch {
+      return null
+    }
   }
 
   start(editor.graph)
@@ -560,6 +676,10 @@ export function createFormaSession(editor: Editor) {
       teamMerge = text
       syncedUntil = Date.now() + SYNC_ARRIVES_MS
     },
+    cancelTeamMerge() {
+      teamMerge = null
+      syncedUntil = 0
+    },
     addConflicts,
     takeTheirs,
     dismissConflict,
@@ -575,6 +695,7 @@ export function createFormaSession(editor: Editor) {
     assertUnlocked,
     settle,
     dispose() {
+      disposed = true
       clearTimeout(settling)
       stopHistory()
       for (const stop of stops) stop()

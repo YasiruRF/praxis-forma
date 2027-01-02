@@ -13,7 +13,7 @@ export const HELP_MENU: AppMenuGroupSchema = {
   items: [
     {
       id: 'help-docs',
-      label: 'OpenPencil Documentation',
+      label: 'Praxis Forma Documentation',
       handler: 'shell',
       palette: { keywords: ['docs', 'guide', 'manual', 'help'] }
     },

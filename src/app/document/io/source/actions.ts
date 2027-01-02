@@ -178,7 +178,7 @@ export function createDocumentSourceActions({
       }),
       roomId: null,
       written: () => prepared.written(),
-      failed: prepared.failed
+      failed: () => prepared.failed()
     }
   }
 
@@ -352,13 +352,16 @@ export function createDocumentSourceActions({
     hasWritableSource,
     // Tracked from its check of the file on, so whoever waits for saves on their way waits for it.
     saveCurrentDocument: async () => {
+      // Merge external .forma changes before saveAndTrack captures the saved revision.
+      if (state.autosaveEnabled && hasWritableSource() && changes.revision() > getSavedVersion()) {
+        await mergeBeforeSave()
+      }
       await saveAndTrack(async () => {
         // A save it waited for may have written its edits, or moved the document elsewhere.
         const version = changes.revision()
         if (!state.autosaveEnabled || !hasWritableSource() || version <= getSavedVersion()) {
           return false
         }
-        await mergeBeforeSave()
         return guard.guardAutosave(() => writeDocument(changes.revision(), { guard: guard.guardSave() }))
       })
     },
@@ -372,10 +375,10 @@ export function createDocumentSourceActions({
    */
   async function saveInPlace({ replacing }: { replacing?: ChangedFile } = {}): Promise<boolean> {
     if (savesSomewhere()) {
-      const saved = await saveAndTrack(async () => {
-        if (!replacing) await mergeBeforeSave()
-        return saveFigFileInPlace(guard.guardSave(replacing))
-      })
+      if (!replacing) await mergeBeforeSave()
+      const saved = await saveAndTrack(async () =>
+        saveFigFileInPlace(guard.guardSave(replacing))
+      )
       // The save it waited for may have failed and left the document with nowhere to save.
       if (saved || disposed || savesSomewhere()) return saved
     }
@@ -424,7 +427,8 @@ export function createDocumentSourceActions({
     sourceFormat: string,
     handle?: FileSystemFileHandle,
     path?: string,
-    modified?: number | null
+    modified?: number | null,
+    { untitled = false }: { untitled?: boolean } = {}
   ) {
     stopWatchingFile()
     withdrawReloadOffer()
@@ -434,7 +438,7 @@ export function createDocumentSourceActions({
     const isFig = sourceFormat === 'fig' || sourceFormat === 'forma'
     setFileHandle(isFig ? (handle ?? null) : null)
     setFilePath(isFig ? (path ?? null) : null)
-    setDownloadName(figDownloadName(fileName, sourceFormat))
+    setDownloadName(untitled ? null : figDownloadName(fileName, sourceFormat))
     setSourceIdentity({ handle: handle ?? null, path: path ?? null })
     void noteSourceModified(modified)
     // An edit made after the document went in, such as an agent's while the page is fitted, is not

@@ -21,7 +21,7 @@ export async function readFormaForOpening(
   })
   const { graph } = await readFormaDocument(
     { data, readAsset: documentAssetReader(path ?? undefined) },
-    { laidOut: async () => kept.saved?.flat ?? null }
+    { laidOut: async () => kept.saved?.flat ?? null, parsed }
   )
   noteOpenedForma(graph, { place, kept, file: parsed.flat })
   return graph

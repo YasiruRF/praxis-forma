@@ -1,3 +1,4 @@
+import { compact } from 'es-toolkit'
 import { escape } from 'es-toolkit/string'
 
 import guidance from './catalog.md?raw'
@@ -54,5 +55,5 @@ export function skillCatalog(skills: readonly Skill[]): string {
     ].join('\n')
   )
   const catalog = [guidance.trim(), '<available_skills>', ...entries, '</available_skills>']
-  return [catalog.join('\n'), guidelines].filter(Boolean).join('\n\n')
+  return compact([catalog.join('\n'), guidelines]).join('\n\n')
 }

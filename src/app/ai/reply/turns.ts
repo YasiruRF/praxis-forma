@@ -50,7 +50,11 @@ function undoneNow({ store, calls, undone, separate }: TurnRecord): Set<string> 
       .filter(({ stepId, toolCallId }) => {
         // Taken back from under later edits, by a step of its own, which Undo can take back too.
         const by = separate?.get(toolCallId)
-        if (by && store.undo.stateOf(by) !== 'undone') return true
+        if (by) {
+          const byState = store.undo.stateOf(by)
+          if (byState === 'applied' || (byState === null && undone.has(toolCallId))) return true
+          if (byState === 'undone') return false
+        }
         const state = store.undo.stateOf(stepId)
         return state === 'undone' || (state === null && undone.has(toolCallId))
       })
@@ -174,22 +178,32 @@ export function revertTurn(messageId: string): boolean {
   return true
 }
 
+const revertingMessages = new Set<string>()
+
 /**
  * Takes back the turn's edits, also from under later ones: what was changed after them stays as
  * it is now. Resolves to false when nothing could be taken back.
  */
 export async function revertTurnAnywhere(messageId: string): Promise<boolean> {
+  if (revertingMessages.has(messageId)) return false
   if (revertTurn(messageId)) return true
   const turn = turns.get(messageId)
   if (!turn || !turnEdits(messageId)?.separable) return false
   const { applied } = split(turn)
-  const by = await turn.store.forma.undoSteps(applied.map(({ stepId }) => stepId))
-  if (!by) return false
-  const separate = new Map(turn.separate)
-  for (const { toolCallId } of applied) separate.set(toolCallId, by)
-  turns.set(messageId, { ...turn, separate })
-  noticeUndoneCalls(turn.store)
-  return true
+  revertingMessages.add(messageId)
+  try {
+    const by = await turn.store.forma.undoSteps(applied.map(({ stepId }) => stepId))
+    if (!by) return false
+    const latest = turns.get(messageId)
+    if (!latest) return false
+    const separate = new Map(latest.separate)
+    for (const { toolCallId } of applied) separate.set(toolCallId, by)
+    turns.set(messageId, { ...latest, separate })
+    noticeUndoneCalls(latest.store)
+    return true
+  } finally {
+    revertingMessages.delete(messageId)
+  }
 }
 
 /** Redoes the turn's undone edits while nothing has been edited since they were undone. */

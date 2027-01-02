@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 
-import { errorMessage } from '@open-pencil/std/errors'
-
-import { keepGitHubToken, NEW_TOKEN_PAGE } from '@/app/forma/sync/github'
+import {
+  clearGitHubToken,
+  githubTokenStatus,
+  keepGitHubToken,
+  NEW_TOKEN_PAGE
+} from '@/app/forma/sync/github'
 import { openExternalLink } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppFormField from '@/components/ui/input/AppFormField.vue'
 import AppPasswordInput from '@/components/ui/input/AppPasswordInput.vue'
 
@@ -13,15 +17,46 @@ import AppPasswordInput from '@/components/ui/input/AppPasswordInput.vue'
 const emit = defineEmits<{ done: [] }>()
 const token = ref('')
 const error = ref<string | null>(null)
+const hasSavedToken = ref(false)
+const busy = ref(false)
+
+onMounted(async () => {
+  try {
+    hasSavedToken.value = (await githubTokenStatus()) === 'configured'
+  } catch {
+    hasSavedToken.value = false
+  }
+})
 
 async function save() {
+  if (busy.value) return
+  busy.value = true
   error.value = null
   try {
     await keepGitHubToken(token.value)
     token.value = ''
+    hasSavedToken.value = true
     emit('done')
-  } catch (failure) {
-    error.value = errorMessage(failure)
+  } catch {
+    // Do not expose raw OS keychain errors or mark the entered token invalid.
+    error.value =
+      'Could not save the token in this computer’s password store. Unlock your keyring and try again.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function signOut() {
+  if (busy.value) return
+  busy.value = true
+  error.value = null
+  try {
+    await clearGitHubToken()
+    hasSavedToken.value = false
+  } catch {
+    error.value = 'Could not remove the saved token from this computer’s password store.'
+  } finally {
+    busy.value = false
   }
 }
 </script>
@@ -44,7 +79,8 @@ async function save() {
         password store.
       </li>
     </ol>
-    <AppFormField label="GitHub token" :error="error">
+    <AppAlert v-if="error" tone="error" :heading="error" />
+    <AppFormField label="GitHub token">
       <template #default="{ id }">
         <AppPasswordInput
           :id="id"
@@ -55,9 +91,18 @@ async function save() {
         />
       </template>
     </AppFormField>
-    <div>
-      <AppButton size="xs" color="primary" :disabled="!token.trim()" @click="save">
+    <div class="flex flex-wrap gap-1.5">
+      <AppButton size="xs" color="primary" :disabled="!token.trim() || busy" @click="save">
         Sign in
+      </AppButton>
+      <AppButton
+        v-if="hasSavedToken"
+        size="xs"
+        variant="outline"
+        :disabled="busy"
+        @click="signOut"
+      >
+        Remove saved token
       </AppButton>
     </div>
   </div>

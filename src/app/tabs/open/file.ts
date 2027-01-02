@@ -72,6 +72,8 @@ export interface OpenInTabOptions {
   modified?: number | null
   /** Cancels this caller's wait, and the open itself when no other caller is waiting. */
   signal?: AbortSignal
+  /** Opens as an untitled copy (no downloadName), so Save opens Save As on desktop and browsers. */
+  untitled?: boolean
 }
 
 /**
@@ -167,7 +169,7 @@ type OwnedFileOpen = Extract<Awaited<ReturnType<typeof decideFileOpen>>, { kind:
 async function finishFileOpen(
   file: File,
   kind: 'dom-import' | 'document-open',
-  { handle, path, webPage, modified }: OpenInTabOptions,
+  { handle, path, webPage, modified, untitled }: OpenInTabOptions,
   { pendingOpen, opening, load, reused, openingName }: OwnedFileOpen
 ) {
   const { store } = pendingOpen
@@ -193,7 +195,7 @@ async function finishFileOpen(
       })
     } else {
       const time = modified ?? (handle ? file.lastModified : null)
-      await showFileGraph(store, file, { handle, path, modified: time }, load, beforeReplace)
+      await showFileGraph(store, file, { handle, path, modified: time, untitled }, load, beforeReplace)
     }
     if (pendingOpen.cancelledByCallers) load.signal.throwIfAborted()
     load.complete()
@@ -233,8 +235,9 @@ async function showFileGraph(
   {
     handle,
     path,
-    modified
-  }: { handle?: FileSystemFileHandle; path?: string; modified: number | null },
+    modified,
+    untitled
+  }: { handle?: FileSystemFileHandle; path?: string; modified: number | null; untitled?: boolean },
   load: EditorPreparationHandle,
   beforeReplace: () => void
 ) {
@@ -272,7 +275,7 @@ async function showFileGraph(
     store,
     imported,
     () => {
-      store.setDocumentSource(file.name, sourceFormat, handle, path, modified)
+      store.setDocumentSource(file.name, sourceFormat, handle, path, modified, { untitled })
       if (isFig && path) watchOpenedFigCover(path, store)
     },
     load,

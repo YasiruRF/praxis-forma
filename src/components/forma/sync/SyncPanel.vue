@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useIntervalFn } from '@vueuse/core'
+import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
-import { computed, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 
 import { useCollabIdentity } from '@/app/collab/identity'
 import { isFormaName } from '@/app/document/io/names'
@@ -13,8 +13,10 @@ import { formaSyncFor } from '@/app/forma/sync/session'
 import { openExternalLink } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppFormField from '@/components/ui/input/AppFormField.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
 import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 import theme from '@/theme/forma'
@@ -36,12 +38,30 @@ const undecided = computed(() => sync.value.undecided.value)
 const page = computed(() => githubPage(status.value?.address ?? null))
 
 const savedAsForma = ref(false)
+const visibility = useDocumentVisibility()
+const active = ref(true)
 function look() {
   savedAsForma.value = isFormaName(store.getDocumentFilePath())
-  if (savedAsForma.value) void sync.value.refreshQuietly()
+  if (savedAsForma.value && active.value && visibility.value === 'visible') {
+    void sync.value.refreshQuietly()
+  }
 }
 watch(() => sync.value, look, { immediate: true })
-useIntervalFn(look, REFRESH_MS)
+const { pause, resume } = useIntervalFn(look, REFRESH_MS)
+onDeactivated(() => {
+  active.value = false
+  pause()
+})
+onActivated(() => {
+  active.value = true
+  resume()
+  look()
+})
+
+async function saveAs() {
+  await store.saveFigFileAs()
+  look()
+}
 
 const address = ref('')
 /** Whether the address of a folder that has one is being replaced. */
@@ -121,14 +141,13 @@ const tick = (file: ChangedFile, on: unknown) => sync.value.tick(file, on === tr
     <div v-if="!savedAsForma" :class="ui.section()">
       <p>Save this design as a Praxis Forma file, in a folder of its own, to share it.</p>
       <div :class="ui.buttons()">
-        <AppButton size="xs" color="primary" @click="store.saveFigFileAs()">Save As…</AppButton>
+        <AppButton size="xs" color="primary" @click="saveAs">Save As…</AppButton>
       </div>
     </div>
 
     <div v-else :class="ui.list()">
       <div v-if="problem" :class="ui.section()" data-test-id="forma-sync-problem">
-        <p class="font-medium">{{ said }}</p>
-        <p v-if="details" :class="ui.sub()" class="mt-1 whitespace-pre-wrap">{{ details }}</p>
+        <AppAlert tone="error" :heading="said" :description="details || undefined" />
         <div v-if="problem.code === 'no-git'" :class="ui.buttons()">
           <AppButton
             size="xs"
@@ -178,7 +197,7 @@ const tick = (file: ChangedFile, on: unknown) => sync.value.tick(file, on === tr
           merged yet.
         </p>
         <div v-for="file in undecided" :key="file.path" :class="ui.card()">
-          <p class="truncate" :title="file.path">{{ file.path }}</p>
+          <Tip :text="file.path"><p class="truncate">{{ file.path }}</p></Tip>
           <div :class="ui.buttons()">
             <AppButton
               v-for="side in ['ours', 'theirs'] as const"
@@ -203,7 +222,7 @@ const tick = (file: ChangedFile, on: unknown) => sync.value.tick(file, on === tr
         data-test-id="forma-sync-connect"
       >
         <p>Share this folder’s designs with your team through a GitHub project.</p>
-        <p class="mt-1 truncate" :class="ui.sub()" :title="status.folder">{{ status.folder }}</p>
+        <Tip :text="status.folder"><p class="mt-1 truncate" :class="ui.sub()">{{ status.folder }}</p></Tip>
         <form :class="ui.form()" class="mt-2.5" @submit.prevent="connect">
           <AppFormField label="GitHub address" hint="Such as github.com/praxis/posters">
             <template #default="{ id }"><AppInput :id="id" v-model="address" size="sm" /></template>
@@ -284,9 +303,9 @@ const tick = (file: ChangedFile, on: unknown) => sync.value.tick(file, on === tr
             yours.
           </p>
           <p class="mt-2 flex min-w-0 items-center gap-1.5" :class="ui.sub()">
-            <span class="min-w-0 truncate" :title="status.address ?? undefined">
-              {{ status.address }}
-            </span>
+            <Tip v-if="status.address" :text="status.address">
+              <span class="min-w-0 truncate">{{ status.address }}</span>
+            </Tip>
             <button
               type="button"
               class="shrink-0 cursor-pointer underline hover:text-surface"
@@ -318,7 +337,7 @@ const tick = (file: ChangedFile, on: unknown) => sync.value.tick(file, on === tr
                   :aria-label="file.path"
                   @update:model-value="tick(file, $event)"
                 />
-                <span :class="ui.path()" :title="file.path">{{ file.path }}</span>
+                <Tip :text="file.path"><span :class="ui.path()">{{ file.path }}</span></Tip>
                 <span :class="ui.sub()">{{ marks[file.state] }}</span>
               </label>
               <p v-if="files.length > FILES_SHOWN" :class="ui.sub()">

@@ -20,7 +20,7 @@ export async function openTemplate({ id, label }: (typeof TEMPLATES)[number]): P
     if (!response.ok) throw new Error(`The template could not be loaded (${response.status})`)
     // The first id in the file is the document's.
     const text = (await response.text()).replace(/"id":"[^"]*"/, `"id":"${randomHex(12)}"`)
-    await openFileInNewTab(new File([text], `${label.split(',')[0]}.forma`))
+    await openFileInNewTab(new File([text], `${label.split(',')[0]}.forma`), { untitled: true })
   } catch (error) {
     toast.error(errorMessage(error))
   }

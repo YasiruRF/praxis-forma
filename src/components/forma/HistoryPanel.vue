@@ -56,6 +56,23 @@ function dropPictures() {
 }
 onBeforeUnmount(dropPictures)
 
+// Revoke thumbnails if the active history graph changes or an edit re-ids the expanded group.
+watch(
+  () => store.forma.history.value,
+  () => {
+    openId.value = null
+    plan.value = null
+    dropPictures()
+  }
+)
+watch(groups, (next) => {
+  if (openId.value && !next.some((group) => group.id === openId.value)) {
+    openId.value = null
+    plan.value = null
+    dropPictures()
+  }
+})
+
 function toggle(group: HistoryGroup) {
   dropPictures()
   plan.value = null
@@ -83,6 +100,7 @@ function askUndo(group: HistoryGroup) {
 }
 
 async function run(action: () => Promise<unknown>) {
+  if (busy.value) return
   busy.value = true
   try {
     await action()
@@ -212,12 +230,18 @@ function saveName() {
           </button>
           <p :class="ui.sub()">{{ conflictText[conflict.kind] }} {{ wanted(conflict) }}</p>
           <div :class="ui.buttons()">
-            <AppButton size="xs" color="primary" @click="store.forma.dismissConflict(conflict.id)">
+            <AppButton
+              size="xs"
+              color="primary"
+              :disabled="busy"
+              @click="store.forma.dismissConflict(conflict.id)"
+            >
               Keep mine
             </AppButton>
             <AppButton
               size="xs"
               variant="outline"
+              :disabled="busy"
               @click="run(() => store.forma.takeTheirs(conflict.id))"
             >
               Use theirs

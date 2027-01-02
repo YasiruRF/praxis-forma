@@ -59,6 +59,20 @@ export function createFormaSync(store: SyncDocument, actions: SyncActions = appA
   /** Files the person ticked or unticked themselves. */
   const ticks = ref<Record<string, boolean>>({})
   let again: (() => Promise<void>) | null = null
+  let lastPath = store.getDocumentFilePath()
+
+  function syncPathChange() {
+    const current = store.getDocumentFilePath()
+    if (current === lastPath) return
+    lastPath = current
+    status.value = null
+    problem.value = null
+    undecided.value = []
+    choices.value = {}
+    message.value = ''
+    ticks.value = {}
+    again = null
+  }
 
   const groups = computed(() => groupFiles(status.value?.files ?? []))
   const isTicked = (file: ChangedFile) => ticks.value[file.path] ?? goesAlong(file)
@@ -74,11 +88,13 @@ export function createFormaSync(store: SyncDocument, actions: SyncActions = appA
   }
 
   async function refresh() {
+    syncPathChange()
     status.value = await native.status(path())
   }
 
   /** Looks again without showing it, unless something else is going on. */
   async function refreshQuietly() {
+    syncPathChange()
     if (busy.value || !store.getDocumentFilePath()) return
     try {
       await refresh()
@@ -91,12 +107,14 @@ export function createFormaSync(store: SyncDocument, actions: SyncActions = appA
   /** The open designs of this folder, by their path in it. */
   async function openDesigns(): Promise<Map<string, SyncDocument>> {
     const designs = new Map<string, SyncDocument>()
-    const folder = status.value?.folder
+    const folder =
+      status.value?.folder ?? (await native.locate(path()).catch(() => null))?.folder
+    if (!folder) return designs
     for (const document of actions.openDocuments()) {
       const at = document.getDocumentFilePath()
       if (!at || !isFormaName(at)) continue
       const place = await native.locate(at).catch(() => null)
-      if (place && place.folder === folder) designs.set(place.path, document)
+      if (place?.folder === folder) designs.set(place.path, document)
     }
     return designs
   }
@@ -106,7 +124,6 @@ export function createFormaSync(store: SyncDocument, actions: SyncActions = appA
     for (const document of (await openDesigns()).values()) {
       if (!document.hasUnsavedChanges()) continue
       await actions.save(document)
-      if (document.hasUnsavedChanges()) await actions.save(document)
       if (document.hasUnsavedChanges()) {
         throw new SyncError('other', 'An open design could not be saved, so nothing was sent.')
       }
@@ -114,6 +131,7 @@ export function createFormaSync(store: SyncDocument, actions: SyncActions = appA
   }
 
   async function commitTicked() {
+    await refresh()
     await saveOpen()
     await refresh()
     const files = ticked.value
@@ -144,19 +162,29 @@ export function createFormaSync(store: SyncDocument, actions: SyncActions = appA
       const text = merged.find((file) => file.path === at)?.text ?? null
       design.forma.expectTeamMerge(text)
     }
-    const left = await native.merge(path(), {
-      ours: incoming.ours,
-      theirs: incoming.theirs,
-      // An open design keeps its own list of what to decide.
-      merged: merged.map(({ path: at, text, cache, conflicts }) => ({
-        path: at,
-        text,
-        cache: designs.has(at) || conflicts.length === 0 ? null : withConflicts(cache, conflicts)
-      })),
-      choices: choices.value
-    })
+    let left: Undecided[]
+    try {
+      left = await native.merge(path(), {
+        ours: incoming.ours,
+        theirs: incoming.theirs,
+        // An open design keeps its own list of what to decide.
+        merged: merged.map(({ path: at, text, cache, merged: flat, conflicts }) => ({
+          path: at,
+          text,
+          cache:
+            designs.has(at) || conflicts.length === 0 ? null : withConflicts(cache, conflicts, flat)
+        })),
+        choices: choices.value
+      })
+    } catch (error) {
+      for (const design of designs.values()) design.forma.cancelTeamMerge()
+      throw error
+    }
     undecided.value = left
-    if (left.length > 0) return null
+    if (left.length > 0) {
+      for (const design of designs.values()) design.forma.cancelTeamMerge()
+      return null
+    }
     choices.value = {}
     const clashes = merged.filter(({ conflicts }) => conflicts.length > 0)
     for (const { path: at, conflicts } of clashes) designs.get(at)?.forma.addConflicts(conflicts)
@@ -217,7 +245,7 @@ export function createFormaSync(store: SyncDocument, actions: SyncActions = appA
       const brought = await bringIn()
       if (!brought) return
       received += brought.received
-      clashes.push(...brought.clashes)
+      for (const clash of brought.clashes) clashes.push(clash)
       await refresh()
       const sent = status.value?.ahead ?? 0
       try {
@@ -259,6 +287,7 @@ export function createFormaSync(store: SyncDocument, actions: SyncActions = appA
       }),
     pull: () =>
       run(async () => {
+        await refresh()
         await saveOpen()
         const brought = await bringIn()
         if (!brought) return
